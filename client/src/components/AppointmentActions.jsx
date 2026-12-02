@@ -1,0 +1,118 @@
+import { useState } from 'react';
+import { api } from '../services/api.js';
+import { useAuth } from '../hooks/AuthContext.jsx';
+import { fmtDate, fmtTime } from '../lib/format.js';
+import { Alert, ConfirmDialog, Field, Modal } from './ui.jsx';
+import SlotPicker from './SlotPicker.jsx';
+
+// Buttons for one appointment. The server tells us which actions are allowed (allowedStatuses,
+// canReschedule), so these rules live in one place: the backend.
+export default function AppointmentActions({ appointment, onChanged, notify }) {
+  const { user } = useAuth();
+  const isStaff = user.role !== 'patient';
+  const [dialog, setDialog] = useState(null); // { status } | 'reschedule'
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [slot, setSlot] = useState({ date: '', startTime: '' });
+
+  const allowed = appointment.allowedStatuses || [];
+  const close = () => { setDialog(null); setReason(''); setError(''); setSlot({ date: '', startTime: '' }); };
+
+  const changeStatus = async (status, why) => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.patch(`/appointments/${appointment.id}/status`, { status, reason: why || undefined });
+      notify?.('Appointment updated');
+      close();
+      onChanged();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reschedule = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.patch(`/appointments/${appointment.id}/reschedule`, { date: slot.date, startTime: slot.startTime });
+      notify?.('Appointment rescheduled');
+      close();
+      onChanged();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const labelFor = (status) => {
+    if (status === 'cancelled') return isStaff && appointment.status === 'pending' ? 'Decline' : 'Cancel';
+    return { confirmed: 'Confirm', completed: 'Complete', no_show: 'No-show' }[status] || status;
+  };
+  const classFor = (status) => (status === 'confirmed' || status === 'completed' ? 'success' : status === 'cancelled' ? 'danger' : 'secondary');
+
+  const dialogText = {
+    cancelled: isStaff ? 'The patient will be notified. This cannot be undone.' : 'Are you sure you want to cancel this appointment? This cannot be undone.',
+    completed: 'Mark this appointment as completed?',
+    no_show: 'Mark this patient as a no-show?',
+  };
+
+  if (allowed.length === 0 && !appointment.canReschedule) return null;
+  const summary = `${appointment.service?.name} on ${fmtDate(appointment.date)} at ${fmtTime(appointment.startTime)}`;
+
+  return (
+    <>
+      <div className="actions">
+        {allowed.map((status) => (
+          <button
+            key={status} type="button" className={`btn small ${classFor(status)}`}
+            onClick={() => (status === 'confirmed' ? changeStatus('confirmed') : setDialog({ status }))}
+            disabled={busy}
+          >
+            {labelFor(status)}
+          </button>
+        ))}
+        {appointment.canReschedule && (
+          <button type="button" className="btn small secondary" onClick={() => setDialog('reschedule')}>Reschedule</button>
+        )}
+      </div>
+
+      {dialog && dialog.status && (
+        <ConfirmDialog
+          title={`${labelFor(dialog.status)} appointment?`}
+          message={`${summary}. ${dialogText[dialog.status]}`}
+          confirmLabel={`Yes, ${labelFor(dialog.status).toLowerCase()}`}
+          danger={dialog.status === 'cancelled'}
+          busy={busy}
+          onCancel={close}
+          onConfirm={() => changeStatus(dialog.status, reason)}
+        >
+          {dialog.status === 'cancelled' && (
+            <Field id={`reason-${appointment.id}`} label="Reason (optional)">
+              <input id={`reason-${appointment.id}`} type="text" maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+          )}
+          <Alert>{error}</Alert>
+        </ConfirmDialog>
+      )}
+
+      {dialog === 'reschedule' && (
+        <Modal title="Reschedule appointment" onClose={close} wide>
+          <p className="muted">{appointment.patient?.name} – {summary}</p>
+          <SlotPicker serviceId={appointment.serviceId} value={slot} onChange={setSlot} excludeAppointmentId={appointment.id} />
+          <Alert>{error}</Alert>
+          <div className="modal-actions">
+            <button type="button" className="btn secondary" onClick={close} disabled={busy}>Go back</button>
+            <button type="button" className="btn" onClick={reschedule} disabled={busy || !slot.date || !slot.startTime}>
+              {busy ? 'Saving…' : 'Move appointment'}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

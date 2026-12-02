@@ -1,0 +1,39 @@
+# Render Blueprint: one web service that serves the API and the built React website on one address.
+# The database is Supabase (not a Render database). Secrets marked "sync: false" are typed in the
+# Render dashboard when the Blueprint is created; they are never stored in this file.
+services:
+  - type: web
+    name: saveandsmile
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm run render-build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "20"
+      - key: DB_HOST
+        value: aws-0-ap-northeast-2.pooler.supabase.com
+      - key: DB_PORT
+        value: "5432"
+      - key: DB_NAME
+        value: postgres
+      - key: DB_USER
+        value: postgres.hadwbfwzenmaefqbfnpn
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSL
+        value: "true"
+      - key: DB_SSL_CA
+        value: config/certs/supabase-ca.crt
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 8h
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: AUTH_RATE_LIMIT_MAX
+        value: "30"
