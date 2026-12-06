@@ -14,7 +14,14 @@ app.disable('x-powered-by');
 // Hosts such as Render put one proxy in front of the app. Trusting it lets the login rate limit
 // see each visitor's real IP address (otherwise everyone would share one limit).
 if (config.nodeEnv === 'production') app.set('trust proxy', 1);
-app.use(helmet());
+// Security headers. The browser may only connect to this server and to our Supabase project
+// (sign in, sign up, password reset). Without the Supabase address, logins on the live site fail.
+const supabaseOrigins = config.supabase.url ? [config.supabase.url, config.supabase.url.replace(/^https:/, 'wss:')] : [];
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: { connectSrc: ["'self'", ...supabaseOrigins] },
+  },
+}));
 // Only the React app's address may call the API from a browser (the login token is sent in a header).
 app.use(cors({ origin: config.clientOrigin }));
 // Xendit webhook. No login: the secret x-callback-token header proves it came from Xendit.
