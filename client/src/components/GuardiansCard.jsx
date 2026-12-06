@@ -28,7 +28,7 @@ export default function GuardiansCard({ patientId, guardians, isMinor, onChanged
   };
 
   return (
-    <section className="card" style={{ marginTop: 24 }}>
+    <section className="card">
       <div className="card-title"><h2>Guardians</h2></div>
       {guardians.length === 0 && <p className="muted">No guardian accounts linked.</p>}
       <Alert>{error}</Alert>

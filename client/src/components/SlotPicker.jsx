@@ -4,6 +4,9 @@ import { addMonths, fmtDate, fmtMonth, fmtTime, monthOf, todayManila } from '../
 import { Alert, Spinner } from './ui.jsx';
 
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+// Times are grouped so a long list is easy to scan.
+const PARTS = [['Morning', 0, 12 * 60], ['Afternoon', 12 * 60, 17 * 60], ['Evening', 17 * 60, 24 * 60]];
+const minutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
 // Calendar + time slots for one service and one doctor.
 // The server decides which dates and times are free.
@@ -49,7 +52,7 @@ export default function SlotPicker({ serviceId, doctorId, value, onChange, exclu
   }, [month]);
 
   return (
-    <div className="grid cols-2">
+    <div className="slot-picker">
       <div>
         <h3>Choose a date</h3>
         <div className="calendar">
@@ -82,7 +85,7 @@ export default function SlotPicker({ serviceId, doctorId, value, onChange, exclu
         </div>
       </div>
 
-      <div>
+      <div className="slot-times">
         <h3>Choose a time</h3>
         {error && <Alert>{error}</Alert>}
         {!selectedDate && <p className="muted">Pick a highlighted date first.</p>}
@@ -91,16 +94,27 @@ export default function SlotPicker({ serviceId, doctorId, value, onChange, exclu
         {selectedDate && !loadingSlots && slots.length > 0 && (
           <>
             <p className="muted small">{fmtDate(selectedDate)} (Philippine time)</p>
-            <div className="slots" role="group" aria-label="Available times">
-              {slots.map((s) => (
-                <button
-                  key={s.startTime} type="button" aria-pressed={value?.startTime === s.startTime}
-                  className={`slot${value?.startTime === s.startTime ? ' selected' : ''}`}
-                  onClick={() => onChange({ date: selectedDate, startTime: s.startTime })}
-                >
-                  {fmtTime(s.startTime)}
-                </button>
-              ))}
+            <div className="slot-scroll">
+              {PARTS.map(([label, from, to]) => {
+                const part = slots.filter((s) => minutes(s.startTime) >= from && minutes(s.startTime) < to);
+                if (!part.length) return null;
+                return (
+                  <div key={label} className="slot-part">
+                    <p className="slot-part-label">{label}</p>
+                    <div className="slots" role="group" aria-label={`${label} times`}>
+                      {part.map((s) => (
+                        <button
+                          key={s.startTime} type="button" aria-pressed={value?.startTime === s.startTime}
+                          className={`slot${value?.startTime === s.startTime ? ' selected' : ''}`}
+                          onClick={() => onChange({ date: selectedDate, startTime: s.startTime })}
+                        >
+                          {fmtTime(s.startTime)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </>
         )}

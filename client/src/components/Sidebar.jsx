@@ -26,7 +26,10 @@ export const Icon = ({ name }) => (
 const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
 // The first Administration page this user may open.
-export const adminHome = (can) => (can('services.manage') ? '/admin/services' : can('clinic.settings') ? '/admin/hours' : '/admin/accounts');
+export const adminHome = (can) => (can('services.manage') ? '/admin/services'
+  : can('clinic.settings') ? '/admin/hours'
+    : can('accounts.manage') ? '/admin/accounts'
+      : '/admin/doctor-schedules');
 
 export default function Sidebar() {
   const { user, logout, can } = useAuth();
@@ -57,7 +60,7 @@ export default function Sidebar() {
   );
 
   const clinic = user.role !== 'patient';
-  const showAdmin = can('services.manage') || can('clinic.settings') || can('accounts.manage') || can('reports.view');
+  const showAdmin = can('services.manage') || can('clinic.settings') || can('accounts.manage') || can('reports.view') || can('leave.approve');
   const roleLabel = user.isLeadDoctor ? 'Lead doctor' : { patient: 'Patient', staff: 'Front desk', doctor: 'Doctor' }[user.role];
 
   return (
@@ -98,15 +101,14 @@ export default function Sidebar() {
               {item('/staff', 'dashboard', 'Dashboard', { end: true })}
               {item('/staff/appointments', 'calendar', 'Appointments')}
               {item('/staff/patients', 'users', 'Patients')}
-              {can('appointments.manage') && item('/staff/walk-in', 'plus', 'Walk-ins')}
               {can('appointments.manage') && item('/staff/check-in', 'qr', 'Scan check-in')}
               {can('schedule.own') && item('/doctor/schedule', 'clock', 'My schedule')}
-              {can('leave.approve') && item('/staff/doctor-schedules', 'users', 'Doctor schedules', { badge: pendingLeave })}
             </>
           )}
           {showAdmin && (
             <div className="side-divider">
-              {item(adminHome(can), 'admin', 'Administration', { activeFor: '/admin' })}
+              {/* The badge counts leave requests waiting for the lead doctor (Administration → Doctor schedules). */}
+              {item(adminHome(can), 'admin', 'Administration', { activeFor: '/admin', badge: pendingLeave })}
             </div>
           )}
         </nav>

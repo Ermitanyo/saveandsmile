@@ -120,7 +120,7 @@ export default function Patients() {
           <>
             <div className="table-wrap">
               <table className="clickable-rows">
-                <thead><tr><th>Name</th><th>Age</th><th>Mobile</th><th>Online account</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <thead><tr><th>Name</th><th>Age</th><th>Mobile</th><th>Online account</th><th><span className="sr-only">Open</span></th></tr></thead>
                 <tbody>
                   {data.items.map((p) => {
                     const age = ageFrom(p.birthDate);
@@ -133,9 +133,7 @@ export default function Patients() {
                         <td data-label="Age">{age === '' ? '—' : age}</td>
                         <td data-label="Mobile">{p.phone || (p.guardianName ? `${p.guardianName} (guardian)` : '—')}</td>
                         <td data-label="Online account">{p.hasAccount ? 'Yes' : 'No'}</td>
-                        <td className="actions">
-                          <button type="button" className="btn small" onClick={(e) => { e.stopPropagation(); navigate('/staff/appointments', { state: { bookFor: p } }); }}>Book</button>
-                        </td>
+                        <td className="row-arrow" aria-hidden="true">›</td>
                       </tr>
                     );
                   })}

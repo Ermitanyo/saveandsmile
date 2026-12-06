@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { api, qs } from '../../services/api.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useToast } from '../../hooks/useToast.js';
@@ -9,11 +9,18 @@ import AppointmentRow from '../../components/AppointmentRow.jsx';
 import SlotPicker from '../../components/SlotPicker.jsx';
 import PatientPicker from '../../components/PatientPicker.jsx';
 import AppointmentCalendar from '../../components/calendar/AppointmentCalendar.jsx';
+import WalkIn from './WalkIn.jsx';
+import { useAuth } from '../../hooks/AuthContext.jsx';
 
-function NewBookingModal({ preset, onClose, onBooked }) {
+// Statuses that are over and need no action: hidden unless the user asks for them.
+// They stay in the patient's record (Patients → open a patient → Appointment history).
+const ACTIVE = ['pending', 'confirmed', 'rescheduled', 'arrived', 'in_progress', 'completed'];
+
+// Booking for a patient who phoned (any future date). Walk-ins (today, at the desk) use the Walk-ins tab.
+function NewBookingModal({ onClose, onBooked }) {
   const services = useAsync(async () => (await api.get('/services')).data, []);
   const doctors = useAsync(async () => (await api.get('/doctors')).data, []);
-  const [patient, setPatient] = useState(preset || null);
+  const [patient, setPatient] = useState(null);
   const [serviceId, setServiceId] = useState('');
   const [doctorId, setDoctorId] = useState('');
   const [slot, setSlot] = useState({ date: '', startTime: '' });
@@ -37,12 +44,13 @@ function NewBookingModal({ preset, onClose, onBooked }) {
 
   return (
     <Modal title="New booking (phone call)" onClose={onClose} wide>
-      <p className="muted small">Patient at the desk right now? Use <strong>Walk-ins</strong> instead. The deposit for phone bookings is paid at the desk.</p>
+      <p className="muted small">For a patient who called. Patient at the desk right now? Use the <strong>Walk-ins</strong> tab instead. The deposit for phone bookings is paid at the desk.</p>
       <div className="stack">
         <PatientPicker id="nb-search" value={patient} onChange={setPatient} />
 
         {patient && (
           <>
+            <div className="form-grid">
             <Field id="nb-service" label="Service">
               <select id="nb-service" value={serviceId} onChange={(e) => { setServiceId(e.target.value); setSlot({ date: '', startTime: '' }); }}>
                 <option value="">Select a service…</option>
@@ -55,6 +63,7 @@ function NewBookingModal({ preset, onClose, onBooked }) {
                 {(doctors.data || []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
             </Field>
+            </div>
             {serviceId && doctorId && <SlotPicker serviceId={serviceId} doctorId={doctorId} value={slot} onChange={setSlot} />}
             <Field id="nb-notes" label="Notes (optional)">
               <input id="nb-notes" type="text" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -75,28 +84,28 @@ function NewBookingModal({ preset, onClose, onBooked }) {
 
 export default function Appointments() {
   const location = useLocation();
-  const navigate = useNavigate();
-  const preset = location.state && location.state.bookFor;
+  const { can } = useAuth();
   // The dashboard can open this page already filtered (e.g. "pending" requests to review).
-  const [filters, setFilters] = useState({ status: location.state?.status || '', from: todayManila(), to: '', search: '', doctorId: '' });
+  // 'active' hides cancelled, no-show and expired visits.
+  const [filters, setFilters] = useState({ status: location.state?.status || 'active', from: todayManila(), to: '', search: '', doctorId: '' });
   const doctors = useAsync(async () => (await api.get('/doctors')).data, []);
   const [applied, setApplied] = useState(filters);
-  const [showNew, setShowNew] = useState(Boolean(preset));
+  const [showNew, setShowNew] = useState(false);
   // Calendar board by default; the list keeps search and status filters. A dashboard link with a
-  // status filter (e.g. "pending") opens the list.
-  const [tab, setTab] = useState(location.state?.status ? 'list' : 'calendar');
+  // status filter (e.g. "pending") opens the list; the old Walk-ins address opens that tab.
+  const [tab, setTab] = useState(location.state?.tab || (location.state?.status ? 'list' : 'calendar'));
   const [calendarKey, setCalendarKey] = useState(0); // bumped after a new booking to reload the board
   const [toast, notify] = useToast();
 
   const { data, loading, error, reload } = useAsync(
-    async () => (await api.get(`/appointments${qs({ status: applied.status, from: applied.from, to: applied.to, search: applied.search, doctorId: applied.doctorId, order: applied.from ? 'asc' : 'desc' })}`)).data,
+    async () => (await api.get(`/appointments${qs({ status: applied.status === 'active' ? ACTIVE.join(',') : applied.status, from: applied.from, to: applied.to, search: applied.search, doctorId: applied.doctorId, order: applied.from ? 'asc' : 'desc' })}`)).data,
     [applied]
   );
 
   const set = (field) => (e) => setFilters({ ...filters, [field]: e.target.value });
   const apply = (e) => { e.preventDefault(); setApplied(filters); };
-  const clear = () => { const f = { status: '', from: '', to: '', search: '', doctorId: '' }; setFilters(f); setApplied(f); };
-  const closeNew = () => { setShowNew(false); if (preset) navigate('/staff/appointments', { replace: true, state: null }); };
+  const clear = () => { const f = { status: 'active', from: '', to: '', search: '', doctorId: '' }; setFilters(f); setApplied(f); };
+  const closeNew = () => setShowNew(false);
 
   return (
     <main className="container page stack">
@@ -105,8 +114,13 @@ export default function Appointments() {
         <div className="seg" role="tablist" aria-label="View">
           <button type="button" role="tab" aria-selected={tab === 'calendar'} aria-pressed={tab === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
           <button type="button" role="tab" aria-selected={tab === 'list'} aria-pressed={tab === 'list'} onClick={() => setTab('list')}>List &amp; search</button>
+          {can('appointments.manage') && (
+            <button type="button" role="tab" aria-selected={tab === 'walkins'} aria-pressed={tab === 'walkins'} onClick={() => setTab('walkins')}>Walk-ins</button>
+          )}
         </div>
       </div>
+
+      {tab === 'walkins' && <WalkIn />}
 
       {tab === 'calendar' && <AppointmentCalendar key={calendarKey} doctors={doctors.data} notify={notify} onNewBooking={() => setShowNew(true)} />}
 
@@ -120,6 +134,7 @@ export default function Appointments() {
           <Field id="f-search" label="Search"><input id="f-search" type="search" placeholder="Name or phone" value={filters.search} onChange={set('search')} /></Field>
           <Field id="f-status" label="Status">
             <select id="f-status" value={filters.status} onChange={set('status')}>
+              <option value="active">Active (hide cancelled, no-show, expired)</option>
               <option value="">All statuses</option>
               {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
@@ -155,7 +170,7 @@ export default function Appointments() {
       )}
       </>)}
 
-      {showNew && <NewBookingModal preset={preset} onClose={closeNew} onBooked={() => { closeNew(); notify('Appointment booked and confirmed'); reload(); setCalendarKey((k) => k + 1); }} />}
+      {showNew && <NewBookingModal onClose={closeNew} onBooked={() => { closeNew(); notify('Appointment booked and confirmed'); reload(); setCalendarKey((k) => k + 1); }} />}
       <Toast toast={toast} />
     </main>
   );

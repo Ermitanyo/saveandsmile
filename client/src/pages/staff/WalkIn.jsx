@@ -20,6 +20,7 @@ function isMinor(birthDate) {
 // Walk-in patients: find or register, pick service and doctor, see that doctor's free times today,
 // then send the request to the doctor (they accept it) or check in right away if the doctor already
 // agreed. No free time: add them to today's wait list.
+// Shown as the "Walk-ins" tab of the Appointments page.
 export default function WalkIn() {
   const services = useAsync(async () => (await api.get('/services')).data, []);
   const doctors = useAsync(async () => (await api.get('/doctors')).data, []);
@@ -101,8 +102,8 @@ export default function WalkIn() {
   const waiting = (waitlist.data || []).filter((w) => w.status === 'waiting');
 
   return (
-    <main className="container page stack">
-      <div className="page-header"><div><h1>Walk-ins</h1><p>Patients at the desk without an appointment. The doctor decides whether to take them.</p></div></div>
+    <div className="stack">
+      <p className="muted">Patients at the desk without an appointment, for <strong>today</strong>. The doctor decides whether to take them.</p>
 
       <section className="card stack">
         <h2>New walk-in{waitEntryId ? ' (from the wait list)' : ''}</h2>
@@ -195,6 +196,6 @@ export default function WalkIn() {
         ))}
       </section>
       <Toast toast={toast} />
-    </main>
+    </div>
   );
 }

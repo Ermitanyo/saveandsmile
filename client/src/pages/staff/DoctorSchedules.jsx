@@ -5,6 +5,7 @@ import { useToast } from '../../hooks/useToast.js';
 import { DAY_NAMES, fmtTime, todayManila } from '../../lib/format.js';
 import { dayOfWeek, doctorColor, leavesOn } from '../../lib/calendar.js';
 import { Alert, Spinner, Toast } from '../../components/ui.jsx';
+import AdminTabs from '../../components/AdminTabs.jsx';
 import AppointmentCalendar from '../../components/calendar/AppointmentCalendar.jsx';
 import LeaveRequestModal from '../../components/calendar/LeaveRequestModal.jsx';
 import LeaveList from '../../components/calendar/LeaveList.jsx';
@@ -69,6 +70,7 @@ export default function DoctorSchedules() {
 
   return (
     <main className="container page stack">
+      <AdminTabs />
       <div className="page-header">
         <div><h1>Doctor schedules</h1><p>Approve time off, see who is in each day, and set regular duty days. Approved leave is removed from patient booking straight away.</p></div>
         <button type="button" className="btn" onClick={() => setAdding(today)}>+ Add leave for a doctor</button>

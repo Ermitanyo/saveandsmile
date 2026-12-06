@@ -24,7 +24,6 @@ import ResetPassword from './pages/ResetPassword.jsx';
 import AuthCallback from './pages/AuthCallback.jsx';
 import CompletePatientForm from './pages/patient/CompletePatientForm.jsx';
 import ScanCheckin from './pages/staff/ScanCheckin.jsx';
-import WalkIn from './pages/staff/WalkIn.jsx';
 import DoctorSchedules from './pages/staff/DoctorSchedules.jsx';
 import SignupQr from './pages/staff/SignupQr.jsx';
 import PaymentResult from './pages/patient/PaymentResult.jsx';
@@ -69,8 +68,9 @@ export default function App() {
           <Route path="/staff/appointments" element={clinicOnly(<Appointments />)} />
           <Route path="/staff/patients" element={clinicOnly(<Patients />)} />
           <Route path="/staff/check-in" element={withPerm('appointments.manage', <ScanCheckin />)} />
-          <Route path="/staff/walk-in" element={withPerm('appointments.manage', <WalkIn />)} />
-          <Route path="/staff/doctor-schedules" element={withPerm('leave.approve', <DoctorSchedules />)} />
+          {/* Old addresses: walk-ins are now a tab in Appointments; doctor schedules are in Administration. */}
+          <Route path="/staff/walk-in" element={<Navigate to="/staff/appointments" state={{ tab: 'walkins' }} replace />} />
+          <Route path="/staff/doctor-schedules" element={<Navigate to="/admin/doctor-schedules" replace />} />
           <Route path="/staff/patients/qr" element={clinicOnly(<SignupQr />)} />
           <Route path="/staff/patients/:id" element={clinicOnly(<PatientDetail />)} />
 
@@ -81,6 +81,7 @@ export default function App() {
           <Route path="/admin/hours" element={withPerm('clinic.settings', <ClinicHours />)} />
           <Route path="/admin/payments" element={withPerm('reports.view', <Payments />)} />
           <Route path="/admin/accounts" element={withPerm('accounts.manage', <Accounts />)} />
+          <Route path="/admin/doctor-schedules" element={withPerm('leave.approve', <DoctorSchedules />)} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

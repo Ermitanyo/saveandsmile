@@ -10,7 +10,8 @@ import MonthGrid from './MonthGrid.jsx';
 import AppointmentRow from '../AppointmentRow.jsx';
 
 const PX_PER_MIN = 1.2; // 30 minutes = 36 px
-const HIDDEN = ['cancelled', 'expired'];
+// Over and needing no action: hidden unless "Show cancelled & missed" is ticked.
+const HIDDEN = ['cancelled', 'expired', 'no_show'];
 
 // Where the appointments sit inside one column: overlapping ones share the width side by side.
 function layout(items) {
@@ -168,7 +169,7 @@ export default function AppointmentCalendar({
               </select>
             </>
           )}
-          <label className="check small"><input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} /> Show cancelled</label>
+          <label className="check small"><input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} /> Show cancelled &amp; missed</label>
           <div className="seg" role="group" aria-label="View">
             {['day', 'week', 'month'].map((v) => (
               <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{v[0].toUpperCase() + v.slice(1)}</button>

@@ -1,28 +1,52 @@
 import { useEffect, useState } from 'react';
 import { DateTile } from '../../components/AppointmentRow.jsx';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api } from '../../services/api.js';
-import { fmtDate, fmtTime } from '../../lib/format.js';
+import { fmtDate, fmtTime, todayManila } from '../../lib/format.js';
 import { Alert, Spinner, StatusBadge } from '../../components/ui.jsx';
 import PatientInfoForm, { formToProfile, profileToForm } from '../../components/PatientInfoForm.jsx';
 import PatientIdentityFields, { formToIdentity, identityToForm } from '../../components/PatientIdentityFields.jsx';
 import GuardiansCard from '../../components/GuardiansCard.jsx';
+import PatientRecordView from '../../components/PatientRecordView.jsx';
 import { useToast } from '../../hooks/useToast.js';
 import { Toast } from '../../components/ui.jsx';
 import { useAuth } from '../../hooks/AuthContext.jsx';
 import { SOURCE_LABELS } from '../../lib/policy.js';
 
+const UPCOMING = ['pending', 'confirmed', 'rescheduled', 'arrived', 'in_progress'];
+const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+
+// One line of the appointment history.
+function HistoryRow({ a }) {
+  return (
+    <div className="appt">
+      <DateTile date={a.date} />
+      <div className="appt-main">
+        <div className="appt-title">{a.service}</div>
+        <div className="appt-meta">{fmtDate(a.date, { year: 'numeric', month: 'short', day: 'numeric' })} · {fmtTime(a.startTime)} · {a.doctorName}</div>
+        {a.notes && <div className="appt-meta">“{a.notes}”</div>}
+        <div>
+          {a.source && a.source !== 'online' && <span className="chip info">{SOURCE_LABELS[a.source]}</span>}
+          {a.status === 'no_show' && a.strikeWaived && <span className="chip muted-chip">Excused: {String(a.strikeWaivedReason || '').split(':')[0]}</span>}
+          {a.status === 'no_show' && a.noShowBy === 'system' && <span className="chip muted-chip">Auto no-show at closing</span>}
+        </div>
+      </div>
+      <div className="appt-side"><StatusBadge status={a.status} /></div>
+    </div>
+  );
+}
+
+// A patient's file: summary on top, then tabs for the record, appointments and guardians.
 export default function PatientDetail() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [identity, setIdentity] = useState(null);
   const [profile, setProfile] = useState(null);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
-  const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState('record');
   const [toast, notify] = useToast();
   const { can } = useAuth();
 
@@ -39,14 +63,13 @@ export default function PatientDetail() {
     setBusy(true);
     setErrors({});
     setMessage('');
-    setSaved(false);
     try {
       const res = await api.put(`/patients/${id}`, { ...formToIdentity(identity), profile: formToProfile(profile) });
       setData({ ...data, record: res.data });
       setIdentity(identityToForm(res.data));
       setProfile(profileToForm(res.data));
-      setSaved(true);
       setEditing(false);
+      notify('Patient record saved');
     } catch (err) {
       setErrors(err.errors || {});
       setMessage(err.message);
@@ -57,74 +80,102 @@ export default function PatientDetail() {
 
   if (!data || !identity) return <main className="container page">{message ? <Alert>{message}</Alert> : <Spinner />}</main>;
   const { record } = data;
-  const startEdit = () => { setSaved(false); setMessage(''); setEditing(true); };
+  const startEdit = () => { setMessage(''); setEditing(true); };
   const cancelEdit = () => {
     setIdentity(identityToForm(record)); setProfile(profileToForm(record)); setErrors({}); setMessage(''); setEditing(false);
   };
 
+  const today = todayManila();
+  const upcoming = data.appointments.filter((a) => UPCOMING.includes(a.status) && a.date >= today)
+    .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+  const past = data.appointments.filter((a) => !upcoming.includes(a));
+  const completed = data.appointments.filter((a) => a.status === 'completed');
+  const lastVisit = completed[0];
+  const strikes = data.strikes ? data.strikes.strikes : 0;
+
+  const tabBtn = (key, label) => (
+    <button type="button" role="tab" className={`tab${tab === key ? ' active' : ''}`} aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>
+  );
+
   return (
-    <main className="container page">
-      <div className="page-header">
-        <div>
-          <h1>{record.fullName} {data.isMinor && <span className="chip minor">MINOR</span>}</h1>
-          <p><Link to="/staff/patients">← All patients</Link> · {data.age !== null ? `${data.age} years old · ` : ''}{data.hasAccount ? 'Has an online account' : 'No online account'}</p>
+    <main className="container page stack">
+      <p className="small"><Link to="/staff/patients">← All patients</Link></p>
+
+      <section className="card patient-head">
+        <span className="avatar big" aria-hidden="true">{initials(record.fullName)}</span>
+        <div className="patient-head-main">
+          <h1>{record.fullName}</h1>
+          <div className="patient-head-chips">
+            {data.isMinor && <span className="chip minor">Minor</span>}
+            <span className={`chip ${data.hasAccount ? 'ok' : 'muted-chip'}`}>{data.hasAccount ? 'Has an online account' : 'No online account'}</span>
+            {strikes > 0 && <span className="chip alert-chip">{strikes} missed visit{strikes === 1 ? '' : 's'}</span>}
+            {(record.allergyFood || record.allergyDrug) && <span className="chip alert-chip">Allergies</span>}
+          </div>
+          <p className="muted small">
+            {data.age !== null ? `${data.age} years old` : 'Age not set'}
+            {record.sex ? ` · ${record.sex[0].toUpperCase()}${record.sex.slice(1)}` : ''}
+            {record.phone && <> · <a href={`tel:${record.phone}`}>{record.phone}</a></>}
+            {record.email ? ` · ${record.email}` : ''}
+          </p>
         </div>
-        <button type="button" className="btn" onClick={() => navigate('/staff/appointments', { state: { bookFor: record } })}>Book appointment</button>
+        <dl className="patient-stats">
+          <div><dt>Visits completed</dt><dd>{completed.length}</dd></div>
+          <div><dt>Upcoming</dt><dd>{upcoming.length}</dd></div>
+          <div><dt>Last visit</dt><dd className="small-dd">{lastVisit ? fmtDate(lastVisit.date, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</dd></div>
+        </dl>
+      </section>
+
+      <div className="tabs" role="tablist" aria-label="Patient sections">
+        {tabBtn('record', 'Patient record')}
+        {tabBtn('appointments', `Appointments (${data.appointments.length})`)}
+        {tabBtn('guardians', `Guardians (${data.guardians.length})`)}
       </div>
 
-      <form onSubmit={submit} noValidate>
-        <div className="row between record-toolbar">
-          <p className="muted small">{editing ? 'Editing: change what you need, then press Save.' : 'Patient record (read only). Press Edit to change it.'}</p>
-          {!editing ? (
-            <button type="button" className="btn secondary" onClick={startEdit}>Edit</button>
-          ) : (
-            <div className="row">
-              <button type="button" className="btn secondary" onClick={cancelEdit} disabled={busy}>Cancel</button>
-              <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-            </div>
-          )}
-        </div>
-        {saved && <Alert type="success">Patient saved.</Alert>}
-        <fieldset className="readonly-form" disabled={!editing}>
-          <PatientIdentityFields value={identity} onChange={setIdentity} errors={errors} idPrefix="pd" />
-          <PatientInfoForm value={profile} onChange={setProfile} errors={errors} idPrefix="pd" />
-        </fieldset>
-        <Alert>{message}</Alert>
-        {editing && (
-          <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <button type="button" className="btn secondary" onClick={cancelEdit} disabled={busy}>Cancel</button>
-            <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      {tab === 'record' && (
+        <section className="card">
+          <div className="row between record-toolbar">
+            <h2 className="h-small" style={{ margin: 0 }}>{editing ? 'Editing patient record' : 'Patient record'}</h2>
+            {!editing && <button type="button" className="btn secondary" onClick={startEdit}>Edit</button>}
           </div>
-        )}
-      </form>
+          {!editing && <PatientRecordView record={record} isMinor={data.isMinor} />}
+          {editing && (
+            <form onSubmit={submit} noValidate>
+              <PatientIdentityFields value={identity} onChange={setIdentity} errors={errors} idPrefix="pd" />
+              <PatientInfoForm value={profile} onChange={setProfile} errors={errors} idPrefix="pd" />
+              <Alert>{message}</Alert>
+              <div className="row" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" className="btn secondary" onClick={cancelEdit} disabled={busy}>Cancel</button>
+                <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
 
-      {data.strikes && (data.strikes.strikes > 0 || data.record.onlineBookingOverride) && (
+      {tab === 'record' && data.strikes && (strikes > 0 || record.onlineBookingOverride) && (
         <MissedVisits patientId={record.id} strikes={data.strikes} override={record.onlineBookingOverride}
           canDecide={can('payments.waive')} onChanged={load} notify={notify} />
       )}
 
-      <GuardiansCard patientId={record.id} guardians={data.guardians} isMinor={data.isMinor} onChanged={load} notify={notify} />
+      {tab === 'appointments' && (
+        <>
+          <section className="card">
+            <div className="card-title"><h2>Upcoming</h2></div>
+            {upcoming.length === 0 && <p className="muted">No upcoming appointments. To book one, use Appointments → + New booking.</p>}
+            {upcoming.map((a) => <HistoryRow key={a.id} a={a} />)}
+          </section>
+          <section className="card">
+            <div className="card-title"><h2>History</h2></div>
+            <p className="muted small">Every past visit, including cancelled, missed (no-show) and expired unpaid bookings.</p>
+            {past.length === 0 && <p className="muted">No past appointments.</p>}
+            {past.map((a) => <HistoryRow key={a.id} a={a} />)}
+          </section>
+        </>
+      )}
 
-      <section className="card" style={{ marginTop: 24 }}>
-        <div className="card-title"><h2>Appointment history</h2></div>
-        {data.appointments.length === 0 && <p className="muted">No appointments yet.</p>}
-        {data.appointments.map((a) => (
-          <div key={a.id} className="appt">
-            <DateTile date={a.date} />
-            <div className="appt-main">
-              <div className="appt-title">{a.service}</div>
-              <div className="appt-meta">{fmtDate(a.date, { year: 'numeric', month: 'short', day: 'numeric' })} · {fmtTime(a.startTime)} · {a.doctorName}</div>
-              {a.notes && <div className="appt-meta">“{a.notes}”</div>}
-              <div>
-                {a.source && a.source !== 'online' && <span className="chip info">{SOURCE_LABELS[a.source]}</span>}
-                {a.status === 'no_show' && a.strikeWaived && <span className="chip muted-chip">Excused: {String(a.strikeWaivedReason || '').split(':')[0]}</span>}
-                {a.status === 'no_show' && a.noShowBy === 'system' && <span className="chip muted-chip">Auto no-show at closing</span>}
-              </div>
-            </div>
-            <div className="appt-side"><StatusBadge status={a.status} /></div>
-          </div>
-        ))}
-      </section>
+      {tab === 'guardians' && (
+        <GuardiansCard patientId={record.id} guardians={data.guardians} isMinor={data.isMinor} onChanged={load} notify={notify} />
+      )}
       <Toast toast={toast} />
     </main>
   );
@@ -148,7 +199,7 @@ function MissedVisits({ patientId, strikes, override, canDecide, onChanged, noti
     }
   };
   return (
-    <section className="card" style={{ marginTop: 24 }}>
+    <section className="card">
       <div className="card-title"><h2>Missed visits</h2></div>
       <p>
         <strong>{strikes.strikes}</strong> unexcused no-show{strikes.strikes === 1 ? '' : 's'} in the last 12 months
