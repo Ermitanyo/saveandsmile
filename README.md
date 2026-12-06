@@ -1,357 +1,256 @@
-# Book CRUD API
+# Save & Smile Dental Centre – Appointment Booking System
 
-A beginner-friendly RESTful API for managing books, built with **Node.js**, **Express.js**, **Sequelize ORM** and **PostgreSQL**, and tested with **Postman**.
+A full-stack web app that lets patients book dental appointments online and lets the clinic manage its schedule.
 
-Each book has: `id` (auto-increment), `title` (required), `author` (required), `createdAt`, `updatedAt`.
+| Layer | Technology |
+|---|---|
+| Frontend | React 18 + Vite + React Router (plain CSS, mobile-responsive) |
+| Backend | Node.js + Express 4 (REST API) |
+| Database | PostgreSQL + Sequelize ORM |
+| Login | bcrypt-hashed passwords, JWT in an httpOnly cookie, role-based access |
+| Testing | Node's built-in test runner (logic tests) + Postman collection |
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/api/books` | Create a new book |
-| GET | `/api/books` | Retrieve all books |
-| GET | `/api/books/:id` | Retrieve one book |
-| PUT | `/api/books/:id` | Update an existing book |
-| DELETE | `/api/books/:id` | Delete a book |
+Roles: **Patient** (book, view, cancel, profile) · **Staff** (manage appointments and patients) · **Admin / dentist-owner** (everything staff can do + services, hours, booking rules, staff accounts).
+
+> Everything in `server/` and `client/` is plain JavaScript (no TypeScript).
 
 ---
 
 ## 1. Prerequisites
 
 - Node.js 18 or newer (`node -v`)
-- PostgreSQL installed and running locally (with pgAdmin or `psql`)
-- Postman
+- PostgreSQL 13 or newer, plus pgAdmin or `psql`
+- Postman (to run the API collection)
+- Git (optional)
 
-## 2. Installation
+## 2. First-time setup (about 10 minutes)
+
+**Step 1 – Prepare your Supabase database** (once). Use the **Session pooler** (port 5432), because the direct host `db.hadwbfwzenmaefqbfnpn.supabase.co` is IPv6-only and many networks cannot reach it. Do not use the transaction pooler (port 6543): the booking lock needs a session connection.
+
+```text
+Host: aws-0-ap-northeast-2.pooler.supabase.com
+Port: 5432
+Database: postgres
+User: postgres.hadwbfwzenmaefqbfnpn
+```
+
+The password is the **database password** (Supabase → Project Settings → Database), not the `anon` or `service_role` API key. SSL is verified with Supabase's root certificate, which is in `server/config/certs/supabase-ca.crt` (`DB_SSL_CA` in `.env`).
+
+**Step 2 – Configure `.env`** in the project root (next to this README). If `.env` already exists, edit it rather than overwriting it:
 
 ```bash
-cd book-crud-api
-npm install
+cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
 ```
 
-This installs everything listed in `package.json` and creates `package-lock.json` and `node_modules/`.
-
-If you were starting from an empty folder, the equivalent commands are:
+Set `DB_HOST`, `DB_PORT`, `DB_NAME`, and `DB_USER` from the Supabase connection details. Set `DB_PASSWORD` to the database password from Supabase, keep `DB_SSL=true`, and set a `JWT_SECRET` (32+ random characters). Generate a secret with:
 
 ```bash
-npm init -y
-npm install express@4 sequelize pg pg-hstore dotenv
-npm install --save-dev nodemon
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-## 3. Create the database
-
-The table is created automatically by Sequelize, but the **database itself** must exist first.
-
-**Option A: pgAdmin**
-1. Open pgAdmin and connect to your server.
-2. Right-click **Databases** > **Create** > **Database...**
-3. Name it `book_crud_db` and click **Save**.
-
-**Option B: psql command line**
-```bash
-psql -U postgres
-```
-```sql
-CREATE DATABASE book_crud_db;
-\q
-```
-(Use your own PostgreSQL username if it is not `postgres`.)
-
-## 4. Configure environment variables
-
-Copy the example file and fill in your real values:
+**Step 3 – Install packages** (installs both server and client):
 
 ```bash
-# macOS / Linux / Git Bash
-cp .env.example .env
-
-# Windows PowerShell
-Copy-Item .env.example .env
+npm run setup
 ```
 
-Edit `.env`:
-
-```
-PORT=3000
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=book_crud_db
-DB_USER=postgres
-DB_PASSWORD=your_real_password
-```
-
-`.env` is listed in `.gitignore`. Never submit or commit it.
-
-## 5. Start the server
+**Step 4 – Create the tables and demo data:**
 
 ```bash
-npm run dev     # development, restarts automatically on changes (nodemon)
-npm start       # normal start
+npm run db:demo
 ```
 
-Expected console output:
+This creates all tables, installs the database-level double-booking guard, adds default opening hours (daily 9 AM – 8 PM) and sample services, and adds demo accounts and sample appointments.
+Use `npm run db:setup` instead to create tables and clinic defaults **without** demo accounts (for a real clinic launch).
+`npm run db:reset` **drops every table** and rebuilds (development only; it refuses to run if `NODE_ENV=production`).
 
-```
-Connected to PostgreSQL.
-Database synchronized ("books" table is ready).
-Server running at http://localhost:3000
-```
+Use `db:demo` only with a development Supabase project: it inserts fictional demo accounts and appointments into that database.
 
-The server only starts listening after the database connection succeeds. If PostgreSQL is unreachable or the password is wrong, it prints the error and exits.
-
----
-
-## 6. Postman testing
-
-Set the header `Content-Type: application/json` for requests with a body (in Postman choose **Body > raw > JSON**).
-
-### Test 1: POST, create a book
-- **POST** `http://localhost:3000/api/books`
-- Body:
-```json
-{
-  "title": "Clean Code",
-  "author": "Robert C. Martin"
-}
-```
-- Expected status: **201 Created**
-```json
-{
-  "message": "Book created successfully",
-  "data": {
-    "id": 1,
-    "title": "Clean Code",
-    "author": "Robert C. Martin",
-    "updatedAt": "2026-01-01T00:00:00.000Z",
-    "createdAt": "2026-01-01T00:00:00.000Z"
-  }
-}
-```
-(Timestamps will show your actual date and time.)
-
-### Test 2: GET, retrieve the inserted book
-- **GET** `http://localhost:3000/api/books/1`
-- Expected status: **200 OK**
-```json
-{
-  "message": "Book retrieved successfully",
-  "data": { "id": 1, "title": "Clean Code", "author": "Robert C. Martin", "createdAt": "...", "updatedAt": "..." }
-}
-```
-- Also try **GET** `http://localhost:3000/api/books` (200 OK):
-```json
-{
-  "message": "Books retrieved successfully",
-  "count": 1,
-  "data": [ { "id": 1, "title": "Clean Code", "author": "Robert C. Martin", "createdAt": "...", "updatedAt": "..." } ]
-}
-```
-
-### Test 3: PUT, update the book
-- **PUT** `http://localhost:3000/api/books/1`
-- Body (you may send `title`, `author`, or both):
-```json
-{
-  "title": "Clean Code: A Handbook of Agile Software Craftsmanship"
-}
-```
-- Expected status: **200 OK**
-```json
-{
-  "message": "Book updated successfully",
-  "data": { "id": 1, "title": "Clean Code: A Handbook of Agile Software Craftsmanship", "author": "Robert C. Martin", "createdAt": "...", "updatedAt": "..." }
-}
-```
-
-### Test 4: GET, prove the update persisted
-- **GET** `http://localhost:3000/api/books/1`
-- Expected status: **200 OK**, and `title` shows the new value.
-
-### Test 5: DELETE, remove the book
-- **DELETE** `http://localhost:3000/api/books/1`
-- Expected status: **200 OK**
-```json
-{
-  "message": "Book deleted successfully",
-  "data": { "id": 1, "title": "Clean Code: A Handbook of Agile Software Craftsmanship", "author": "Robert C. Martin", "createdAt": "...", "updatedAt": "..." }
-}
-```
-
-### Test 6: GET, prove the book is gone
-- **GET** `http://localhost:3000/api/books/1`
-- Expected status: **404 Not Found**
-```json
-{ "message": "Book with ID 1 not found" }
-```
-- **GET** `http://localhost:3000/api/books` returns `"count": 0` and `"data": []`.
-
-### Test 7: Negative tests
-
-| # | Request | Expected status | Expected JSON |
-|---|---|---|---|
-| a | POST `/api/books` body `{ "title": "Only Title" }` | 400 | `{"message":"Validation failed","errors":["author is required and must be a non-empty string"]}` |
-| b | POST `/api/books` body `{}` | 400 | `{"message":"Validation failed","errors":["title is required and must be a non-empty string","author is required and must be a non-empty string"]}` |
-| c | POST `/api/books` body `{ "title": "   ", "author": "X" }` | 400 | `{"message":"Validation failed","errors":["title is required and must be a non-empty string"]}` |
-| d | GET `/api/books/999` | 404 | `{"message":"Book with ID 999 not found"}` |
-| e | GET `/api/books/abc` | 400 | `{"message":"Invalid book ID. It must be a positive whole number"}` |
-| f | GET `/api/books/-5` | 400 | same message as (e) |
-| g | PUT `/api/books/999` body `{ "title": "New" }` | 404 | `{"message":"Book with ID 999 not found"}` |
-| h | PUT `/api/books/1` body `{}` | 400 | `{"message":"Validation failed","errors":["Provide at least one of: title, author"]}` |
-| i | DELETE `/api/books/999` | 404 | `{"message":"Book with ID 999 not found"}` |
-| j | DELETE `/api/books/abc` | 400 | same message as (e) |
-| k | POST with broken JSON such as `{ "title": ` | 400 | `{"message":"Invalid JSON in request body"}` |
-
-> Tests d, g, h and i need a book to exist or not exist as described. Run them after the delete test, when ID 1 is gone, or use any ID that does not exist. For test h, create a new book first and use its ID.
-
----
-
-## 7. Verify directly in PostgreSQL
-
-Open pgAdmin (Query Tool on `book_crud_db`) or run:
+**Step 5 – Run the app** in two terminals:
 
 ```bash
-psql -U postgres -d book_crud_db
+npm run dev:server     # API on http://localhost:5000
+npm run dev:client     # website on http://localhost:5173
 ```
 
-Check the table exists:
-```sql
-\dt                -- psql only: lists tables, you should see "books"
-\d books           -- psql only: shows columns
-```
+Open **http://localhost:5173**.
 
-| Step | After this Postman action | Run this SQL | What you should see |
-|---|---|---|---|
-| View all books | any time | `SELECT * FROM books ORDER BY id;` | all rows |
-| Confirm insert | POST | `SELECT * FROM books WHERE id = 1;` | the row with title "Clean Code" |
-| Confirm update | PUT | `SELECT id, title, author, "updatedAt" FROM books WHERE id = 1;` | new title, newer `updatedAt` |
-| Confirm delete | DELETE | `SELECT * FROM books WHERE id = 1;` | 0 rows |
-| Row count | any time | `SELECT COUNT(*) FROM books;` | matches the API's `count` |
+### Demo accounts (created by `npm run db:demo` – delete them before real use)
 
-Note: `"createdAt"` and `"updatedAt"` need double quotes in SQL because Sequelize creates them with capital letters.
-
-The API and your SQL queries use the **same database** as long as `DB_NAME` in `.env` is `book_crud_db` and you inspect that database in pgAdmin/psql.
-
----
-
-## 8. How the project works (for your class demo)
-
-### Project structure and what each file does
-
-```
-book-crud-api/
-├── server.js                         Entry point: loads .env, connects to DB, then starts Express
-├── src/
-│   ├── app.js                        Creates the Express app, JSON parsing, routes, error handling
-│   ├── config/database.js            Creates the Sequelize connection from environment variables
-│   ├── models/Book.js                Defines the books table (columns, types, rules)
-│   ├── routes/bookRoutes.js          Maps HTTP method + URL to a controller function
-│   └── controllers/bookController.js Validates input, talks to the model, sends JSON responses
-├── .env.example                      Template of settings (placeholders only)
-├── .gitignore                        Keeps node_modules and .env out of Git and the ZIP
-├── package.json / package-lock.json  Dependencies and npm scripts
-└── README.md                         This guide
-```
-
-- **server.js**: needed because something must start everything in the right order: load `.env`, check PostgreSQL works (`authenticate`), create the table if missing (`sync`), and only then call `app.listen`. It imports `app.js` and `database.js`, and imports `Book.js` so Sequelize knows the model exists before `sync`.
-- **src/app.js**: builds the Express app. `express.json()` turns the request body into `req.body`. It mounts the router at `/api/books`, so a route `'/'` in the router becomes `/api/books`, and `'/:id'` becomes `/api/books/:id`. It also returns JSON for unknown URLs and malformed JSON.
-- **src/config/database.js**: needed so connection settings live in one place and come from `process.env`, never from hardcoded passwords. Everything that talks to the database imports this one `sequelize` object.
-- **src/models/Book.js**: needed because Sequelize must know what a "book" is. `sequelize.define` describes columns, `allowNull: false` makes `title` and `author` required, and `timestamps: true` makes Sequelize fill `createdAt` and `updatedAt` automatically. It uses the connection from `database.js` and is used by the controller.
-- **src/routes/bookRoutes.js**: needed to keep URL definitions separate from logic. It has no database code; it just hands each request to the right controller function.
-- **src/controllers/bookController.js**: needed because this is where the real work happens: check the ID and body, call the model (`create`, `findAll`, `findByPk`, `update`, `destroy`), and send the right status code and JSON.
-
-### How Sequelize talks to PostgreSQL
-
-1. `database.js` creates a Sequelize instance with `dialect: 'postgres'`. Sequelize uses the `pg` package (the PostgreSQL driver) to open the connection using host, port, database, username and password.
-2. When the controller calls `Book.create({...})`, Sequelize translates it into SQL (`INSERT INTO "books" ...`), sends it through `pg`, and turns the returned row back into a JavaScript object.
-3. `Book.findAll()` becomes `SELECT ... FROM "books"`, `findByPk(1)` becomes `SELECT ... WHERE "id" = 1`, `book.update()` becomes `UPDATE`, and `book.destroy()` becomes `DELETE`.
-4. `sequelize.sync()` runs `CREATE TABLE IF NOT EXISTS "books" (...)` at startup. To see the generated SQL, set `logging: console.log` in `database.js`.
-
-### Life of one request: `POST /api/books`
-
-```
-Postman
-  -> Express server (server.js started it, app.js received it)
-  -> express.json() parses the body into req.body
-  -> app.use('/api/books', bookRoutes)         (app.js)
-  -> router.post('/')                          (bookRoutes.js)
-  -> createBook(req, res)                      (bookController.js)
-       validate title/author -> 400 if invalid
-  -> Book.create({ title, author })            (Book.js model)
-  -> Sequelize builds INSERT SQL, sends via pg (database.js connection)
-  -> PostgreSQL stores the row in "books"
-  <- row comes back to the controller
-  <- res.status(201).json({...})
-  <- Postman shows the response
-```
-
-### Status codes used
-
-| Code | Meaning | Used when |
+| Role | Email | Password |
 |---|---|---|
-| 200 | OK | successful GET, PUT, DELETE |
-| 201 | Created | successful POST |
-| 400 | Bad Request | missing/invalid fields, invalid ID, malformed JSON |
-| 404 | Not Found | no book with that ID, or unknown URL |
-| 500 | Internal Server Error | unexpected error (for example, the database went down) |
+| Admin (dentist/owner) | `admin@saveandsmile.test` | `Admin12345` |
+| Staff | `staff@saveandsmile.test` | `Staff12345` |
+| Patient | `patient@saveandsmile.test` | `Patient12345` |
 
----
+All names and data are fictional.
 
-## 9. Screenshot checklist
+## 3. Project structure
 
-**Postman** (show the URL, method, body, status code and response in each):
-- [ ] POST create book (201)
-- [ ] GET all books (200)
-- [ ] GET one book by ID (200)
-- [ ] PUT update book (200)
-- [ ] GET same book again showing updated value (200)
-- [ ] DELETE book (200)
-- [ ] GET deleted book (404)
-- [ ] Negative test: missing field (400)
-- [ ] Negative test: nonexistent ID (404)
-- [ ] Negative test: invalid ID such as `abc` (400)
-
-**Terminal**:
-- [ ] Server started with "Connected to PostgreSQL" and "Server running" messages
-
-**PostgreSQL / pgAdmin**:
-- [ ] `book_crud_db` database and the `books` table in the tree or `\dt`
-- [ ] Table structure (`\d books` or the Columns view)
-- [ ] `SELECT * FROM books;` after POST (new row visible)
-- [ ] `SELECT * FROM books;` after PUT (updated value visible)
-- [ ] `SELECT * FROM books;` after DELETE (row gone)
-
-## 10. Prepare the submission ZIP
-
-Required name: `LASTNAME_FIRSTNAME_BookCRUD.zip` (for example `DELACRUZ_JUAN_BookCRUD.zip`).
-
-Include: `src/`, `server.js`, `package.json`, `package-lock.json`, `README.md`, `.env.example`, `.gitignore`.
-Exclude: `node_modules/` and `.env`.
-
-**Windows PowerShell** (run inside the `book-crud-api` folder):
-```powershell
-Compress-Archive -Path src, server.js, package.json, package-lock.json, README.md, .env.example, .gitignore -DestinationPath LASTNAME_FIRSTNAME_BookCRUD.zip
+```
+saveandsmile/
+├── client/                      React app
+│   ├── public/logo.png          the clinic logo (supplied by the client)
+│   └── src/
+│       ├── components/          Navbar, SlotPicker (calendar + times), forms, dialogs
+│       ├── pages/               public, patient/, staff/, admin/ screens
+│       ├── hooks/               AuthContext (who is logged in), useAsync, useToast
+│       ├── services/api.js      fetch wrapper for the API
+│       ├── lib/                 date/time formatting, clinic details
+│       └── styles/global.css    design system (logo colours)
+├── server/
+│   ├── config/                  .env loading, Sequelize connection
+│   ├── models/                  Sequelize models + associations (models/index.js)
+│   ├── routes/                  URL -> controller mapping
+│   ├── controllers/             request handling, validation, responses
+│   ├── middleware/              authenticate / requireRole, error handler
+│   ├── services/                slotEngine (pure availability), statusRules, notifications
+│   ├── utils/                   validator, time helpers, AppError
+│   ├── scripts/setupDb.js       create tables + seed
+│   ├── tests/logic.test.js      unit tests (no database needed)
+│   ├── app.js                   Express app (middleware + routes)
+│   └── server.js                starts the server after the DB connects
+├── docs/                        API list, Postman collection, client questions, presentation notes, test report
+├── .env.example
+└── README.md
 ```
 
-**macOS / Linux** (run inside the `book-crud-api` folder):
+## 4. How the system works (for your presentation)
+
+### A request from the browser to the database
+
+```
+React page (e.g. BookAppointment)
+  -> services/api.js          fetch('/api/appointments', POST, JSON)
+  -> Vite dev proxy           forwards /api/* to Express (port 5000)
+  -> app.js                   helmet, CORS, JSON body parser, cookie parser
+  -> routes/appointmentRoutes authenticate  (reads the login cookie, loads the user)
+  -> controllers/appointmentController.create
+       1. validate the body (utils/validate.js)
+       2. open a database transaction + advisory lock
+       3. check availability again on the server (services/slotEngine.js)
+       4. Appointment.create(...)            <- Sequelize builds the INSERT
+  -> PostgreSQL stores the row (and refuses overlaps by itself)
+  <- JSON { success, message, data } back to React
+```
+
+### Booking correctness (the important part)
+
+1. **Availability is calculated, never stored.** `slotEngine.computeSlots` uses opening hours, the service's duration, lunch breaks, blocked dates, existing appointments, the minimum-notice rule and the booking window. The calendar and the booking request use the *same* function, so the browser can never "sneak in" a slot that is not free.
+2. **Two people clicking the same slot** – the booking transaction takes a PostgreSQL *advisory lock*, so bookings are checked one at a time.
+3. **Database safety net** – an `EXCLUDE USING gist` constraint on `Appointments` makes PostgreSQL itself reject two active (pending/confirmed/rescheduled) appointments with overlapping time ranges.
+4. **Time zone** – all moments are stored as UTC `timestamptz` and shown in **Asia/Manila (UTC+8)**. The clinic zone is defined once in `server/config/index.js` and `server/utils/time.js`.
+
+### Appointment status rules (enforced in `server/services/statusRules.js`)
+
+| From | Can become | Who |
+|---|---|---|
+| Pending | Confirmed, Cancelled (decline) | Staff / Patient may only cancel |
+| Confirmed | Completed, No-show, Cancelled | Staff (patient may cancel before the cutoff) |
+| Rescheduled | Confirmed, Completed, No-show, Cancelled | Staff (patient may cancel before the cutoff) |
+| Completed / Cancelled / No-show | – (final) | nobody |
+
+Other rules: patients can never confirm or complete; completed/no-show can only be recorded on or after the appointment day; online bookings start as *Pending*; bookings made by staff for walk-ins/phone calls are *Confirmed* immediately; staff can *Reschedule* (status becomes *Rescheduled*); appointments are never deleted, only moved to a final status.
+
+### Security measures
+
+Passwords hashed with bcrypt · JWT in an httpOnly, SameSite=Lax cookie (Secure in production) · role checks on every private route in the backend · input validation on every endpoint · Sequelize parameterised queries · helmet security headers · CORS limited to the React origin · rate limiting on login/register · errors never expose stack traces or database details · passwords and tokens are never logged · deactivated accounts lose access immediately · clinic-only notes are hidden from patients.
+
+### Patient information form
+
+The clinic's paper "Patient Information" form is available digitally (Profile page for patients, Patients page for staff): personal data, emergency contact, medical history checkboxes, allergies, dental history. It does **not** replace the paper **treatment consent** (signed at the clinic) and does not store vital signs or diagnoses. Registration asks for agreement to store the information (Data Privacy Act of 2012).
+
+## 5. Testing
+
+### Automated logic tests (no database needed)
+
 ```bash
-zip -r LASTNAME_FIRSTNAME_BookCRUD.zip src server.js package.json package-lock.json README.md .env.example .gitignore
+npm test
 ```
 
-Before submitting, open the ZIP and confirm there is no `node_modules` folder and no `.env` file. A grader can restore everything with `npm install`.
+Covers time-zone handling, slot generation (hours, breaks, durations, minimum notice, blocked dates), overlap rules, all status transitions, cancellation cutoff, and input validation.
 
-## 11. Quick demo order
+### API tests with Postman
 
-1. Make sure PostgreSQL is running and `book_crud_db` exists.
-2. `npm install` (first time only), then `npm run dev`.
-3. In pgAdmin, run `SELECT * FROM books;` (empty).
-4. Postman: POST > then SQL SELECT > GET > PUT > SQL SELECT > GET > DELETE > SQL SELECT > GET (404).
-5. Show negative tests.
+1. Start the server (`npm run dev:server`) after `npm run db:demo`.
+2. Postman → *Import* → `docs/SaveandSmile.postman_collection.json`.
+3. Run the folders in order (`0. Public` → `1. Patient` → `2. Staff` → `3. Admin`) with the Collection Runner, or one request at a time. Postman keeps the login cookie automatically; each folder starts by logging in.
+4. Each request has a status-code test. Expected results are listed in `docs/API.md`.
 
-## Troubleshooting
+### Verify data directly in PostgreSQL (pgAdmin Query Tool on `saveandsmile_db`, or `psql`)
 
-| Problem | Likely cause and fix |
+```sql
+-- all appointments with patient and service
+SELECT a.id, u.name AS patient, s.name AS service,
+       a."startAt" AT TIME ZONE 'Asia/Manila' AS starts_manila, a.status
+FROM "Appointments" a
+JOIN "Users" u ON u.id = a."patientId"
+JOIN "Services" s ON s.id = a."serviceId"
+ORDER BY a."startAt";
+
+-- the newest booking just created from the website / Postman
+SELECT * FROM "Appointments" ORDER BY id DESC LIMIT 1;
+
+-- confirm a status change (replace 1 with the appointment id)
+SELECT id, status, "cancelledBy", "cancelReason", "updatedAt" FROM "Appointments" WHERE id = 1;
+
+-- notifications created for a patient
+SELECT "userId", message, "isRead" FROM "Notifications" ORDER BY id DESC LIMIT 5;
+
+-- prove PostgreSQL rejects overlaps even if the app is bypassed (this INSERT must FAIL)
+INSERT INTO "Appointments" ("patientId","serviceId","startAt","endAt",status,"createdAt","updatedAt")
+SELECT "patientId","serviceId","startAt","endAt",'pending',NOW(),NOW()
+FROM "Appointments" WHERE status IN ('pending','confirmed') LIMIT 1;
+-- expected: ERROR: conflicting key value violates exclusion constraint "appointments_no_overlap"
+```
+
+`docs/TEST_REPORT.md` has a checklist you can tick while running the full flow.
+
+## 6. Deploy on Render (free)
+
+Render runs one web service that serves the API and the built website on one address (`https://<name>.onrender.com`). The database and logins stay on Supabase. Payments use the Xendit **test** key (no real money).
+
+**A. Create the service**
+1. Push the branch to GitHub (the repository root must contain `render.yaml`, `client/` and `server/`).
+2. Render dashboard → **New → Blueprint** → connect the GitHub repository → choose the branch to deploy (`full-project`, or `main` after merging). Render reads `render.yaml`.
+3. Render asks for every value marked `sync: false`. Copy them from your local `.env` (never commit them):
+
+| Variable | Value |
 |---|---|
-| `Missing environment variables` | `.env` file missing or in the wrong folder; it must sit next to `server.js` |
-| `password authentication failed` | wrong `DB_USER` or `DB_PASSWORD` in `.env` |
-| `database "book_crud_db" does not exist` | create it first (section 3) |
-| `ECONNREFUSED` | PostgreSQL is not running, or `DB_HOST`/`DB_PORT` are wrong |
-| `EADDRINUSE` | port 3000 is in use; change `PORT` in `.env` |
+| `DB_PASSWORD` | Supabase database password |
+| `CLIENT_ORIGIN` | `https://<name>.onrender.com` (placeholder first if you do not know the name yet) |
+| `APP_PUBLIC_URL` | the same `https://<name>.onrender.com` |
+| `SUPABASE_URL`, `VITE_SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_SECRET_KEY` | Supabase secret key (server only) |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key |
+| `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO` | Resend key and sender (empty key = emails off) |
+| `XENDIT_SECRET_KEY` | Xendit **test** secret key |
+| `XENDIT_WEBHOOK_TOKEN` | Xendit test-mode webhook verification token |
+
+`JWT_SECRET` is generated by Render. The `VITE_` values are built into the website, so after changing one, redeploy.
+
+4. The build runs `npm run render-build`: installs packages, runs `db:setup` (adds missing tables and columns; never deletes data, never adds demo accounts) and builds the React app. The start command is `npm start`.
+5. Open `https://<name>.onrender.com/api/health`, then the site.
+
+**B. After the first deploy (once)**
+- If you used a placeholder, set `CLIENT_ORIGIN` and `APP_PUBLIC_URL` to the real address → **Manual Deploy**.
+- Supabase → Authentication → URL Configuration: **Site URL** = `https://<name>.onrender.com`; add `https://<name>.onrender.com/**` to **Redirect URLs** (keep the localhost ones for development). Without this, sign-up confirmation and password-reset links open localhost.
+- Xendit dashboard (Test mode) → Settings → Webhooks: payment URL = `https://<name>.onrender.com/api/payments/webhook`.
+
+**C. Updating and debugging after deploy**
+- Every push to the deployed branch rebuilds and redeploys automatically (a few minutes).
+- Server errors: Render → the service → **Logs**. Database and login problems: Supabase → **Logs**. Screen problems: the browser's developer console.
+- Develop and test on your own computer first (`npm run dev:server`, `npm run dev:client:https`), then push.
+
+Free plan: the service sleeps after 15 minutes without visitors and takes about a minute to wake (the automatic no-show check only runs while it is awake). Do not use Render's free PostgreSQL (it expires). Never run `db:demo` or `db:reset` against the real clinic database.
+
+## 7. Known limits (be honest about these in the defense)
+
+- `package-lock.json` files do not exist yet (the project was assembled without registry access). They are created the first time you run `npm run setup`; commit them so everyone installs the same versions.
+- Database tables are created with Sequelize `sync()` through `npm run db:setup` (reproducible for every teammate) instead of versioned migration files. Changing a model later needs a manual `ALTER TABLE` or a reset in development.
+- Notifications are **in-app only**. Email/SMS are not implemented and nothing claims to send them.
+- One dentist / one treatment chair is assumed (only one appointment can happen at a time). Two branches are shown on the website but share one schedule.
+- Patients cannot reschedule themselves; staff reschedule on request. No online payments, no treatment records, no reports beyond the dashboard counts.
+- Clinic phone numbers/addresses in `client/src/lib/clinic.js` were read from a photo of the printed form and must be verified.
+
+See `docs/CLIENT_QUESTIONS.md` for the questions to confirm with the clinic and the assumptions used meanwhile.
