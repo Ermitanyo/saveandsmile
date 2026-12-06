@@ -39,11 +39,13 @@ function rangeFor(view, cursor) {
 // Used on Appointments (front desk), My schedule (one doctor) and Doctor schedules (lead doctor).
 //   lockDoctor     only one doctor is shown (hides the doctor menu)
 //   leaveStatus    which leave to shade: 'approved', or 'approved,pending' to also show requests
-//   onEmptyClick   called with a date when an empty part of a day is clicked (e.g. request time off)
+//   onEmptyClick   called with (date, doctorId) when an empty part of a day is clicked, in every view
+//                  (book, request time off...). Only today and future days are clickable.
+//   actionLabel / onAction   the main button, shown left of Day / Week / Month (e.g. "+ New booking")
 //   renderMonthDay / monthDayClass   custom month cells
 //   refreshKey     change it to reload appointments and leave
 export default function AppointmentCalendar({
-  doctors, notify, onNewBooking, lockDoctor = false, leaveStatus = 'approved', onEmptyClick,
+  doctors, notify, actionLabel, onAction, lockDoctor = false, leaveStatus = 'approved', onEmptyClick,
   renderMonthDay, monthDayClass, refreshKey = 0, initialView = 'week', hint,
 }) {
   const [view, setView] = useState(initialView);
@@ -115,9 +117,9 @@ export default function AppointmentCalendar({
   );
 
   // One time-grid column (a doctor on a day, or a day for all chosen doctors).
-  const column = (key, date, items, shades) => (
+  const column = (key, date, items, shades, colDoctorId) => (
     <div key={key} className={`tg-col${onEmptyClick && date >= todayManila() ? ' clickable' : ''}`} style={{ height }}
-      onClick={onEmptyClick && date >= todayManila() ? () => onEmptyClick(date) : undefined}>
+      onClick={onEmptyClick && date >= todayManila() ? () => onEmptyClick(date, colDoctorId) : undefined}>
       {hours.map((m) => <div key={m} className="tg-line" style={{ top: (m - dayStart) * PX_PER_MIN }} />)}
       {shades.map((s, i) => (
         <div key={i} className={`tg-shade${s.pending ? ' pending' : ''}`} style={{ top: (s.start - dayStart) * PX_PER_MIN, height: (s.end - s.start) * PX_PER_MIN }}>
@@ -176,12 +178,12 @@ export default function AppointmentCalendar({
             </>
           )}
           <label className="check small"><input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} /> Show expired (unpaid)</label>
+          {onAction && <button type="button" className="btn small" onClick={onAction}>{actionLabel}</button>}
           <div className="seg" role="group" aria-label="View">
             {['day', 'week', 'month'].map((v) => (
               <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{v[0].toUpperCase() + v.slice(1)}</button>
             ))}
           </div>
-          {onNewBooking && <button type="button" className="btn small" onClick={onNewBooking}>+ New booking</button>}
         </div>
       </div>
 
@@ -203,6 +205,7 @@ export default function AppointmentCalendar({
         <MonthGrid
           month={cursor.slice(0, 7)}
           onDayClick={(d) => { setCursor(d); setView('day'); }}
+          onCellClick={onEmptyClick ? (d, check) => (check ? d >= todayManila() : onEmptyClick(d, doctorId ? Number(doctorId) : undefined)) : undefined}
           dayClass={monthDayClass || ((d) => (clinicDay(d) && !clinicDay(d).isOpen ? 'closed' : ''))}
           renderDay={renderMonthDay ? (date) => renderMonthDay(date, {
             items: list.filter((a) => a.date === date), leave: leave.data, clinicDay: clinicDay(date), openAppointment: setOpenId,
@@ -248,9 +251,9 @@ export default function AppointmentCalendar({
               {hours.map((m) => <span key={m} style={{ top: (m - dayStart) * PX_PER_MIN }}>{fmtTime(fromMin(m))}</span>)}
             </div>
             {view === 'day'
-              ? shownDoctors.map((d) => column(`${cursor}-${d.id}`, cursor, list.filter((a) => a.date === cursor && a.doctorId === d.id), shadesFor(cursor, d.id)))
+              ? shownDoctors.map((d) => column(`${cursor}-${d.id}`, cursor, list.filter((a) => a.date === cursor && a.doctorId === d.id), shadesFor(cursor, d.id), d.id))
               : weekDays(cursor).map((date) => column(date, date, list.filter((a) => a.date === date),
-                shadesFor(date, shownDoctors.length === 1 ? shownDoctors[0].id : null)))}
+                shadesFor(date, shownDoctors.length === 1 ? shownDoctors[0].id : null), shownDoctors.length === 1 ? shownDoctors[0].id : undefined))}
           </div>
           {view === 'week' && shownDoctors.length > 1 && (
             <p className="muted small" style={{ margin: '8px 0 0' }}>Tip: choose one doctor above to see their leave and days off shaded, or open a day for one column per doctor.</p>

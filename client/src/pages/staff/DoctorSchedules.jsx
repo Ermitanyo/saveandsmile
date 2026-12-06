@@ -73,7 +73,6 @@ export default function DoctorSchedules() {
       <AdminTabs />
       <div className="page-header">
         <div><h1>Doctor schedules</h1><p>Approve time off, see who is in each day, and set regular duty days. Approved leave is removed from patient booking straight away.</p></div>
-        <button type="button" className="btn" onClick={() => setAdding(today)}>+ Add leave for a doctor</button>
       </div>
 
       <section className="card">
@@ -90,8 +89,10 @@ export default function DoctorSchedules() {
           leaveStatus="approved,pending"
           refreshKey={refreshKey}
           notify={notify}
-          onEmptyClick={(d) => setAdding(d)}
-          hint="Day view shows one column per doctor. Click an empty part of a day to add leave for a doctor. Requests still waiting for your approval are shown in yellow."
+          onEmptyClick={(d, doctorId) => setAdding({ date: d, doctorId })}
+          actionLabel="+ Add leave for a doctor"
+          onAction={() => setAdding({ date: today })}
+          hint="Day view shows one column per doctor. Click an empty part of any day (Day, Week or Month) to add leave for a doctor. Requests still waiting for your approval are shown in yellow."
           renderMonthDay={(date, { leave: monthLeave, clinicDay: cd }) => {
             if (!cd || !cd.isOpen) return <span className="mg-tag">Clinic closed</span>;
             return doctors.map((d) => {
@@ -119,7 +120,7 @@ export default function DoctorSchedules() {
       {duty.data && <DutyDays doctors={doctors} onSaved={() => { duty.reload(); setRefreshKey((k) => k + 1); }} notify={notify} />}
 
       {adding && (
-        <LeaveRequestModal date={adding} clinicDays={clinic.data} doctors={doctors.filter((d) => !d.isLeadDoctor)} isLead
+        <LeaveRequestModal date={adding.date} doctorId={adding.doctorId} clinicDays={clinic.data} doctors={doctors.filter((d) => !d.isLeadDoctor)} isLead
           onClose={() => setAdding(null)} onSaved={reload} />
       )}
       <Toast toast={toast} />

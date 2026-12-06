@@ -7,9 +7,10 @@ import { Alert, Field, Modal } from '../ui.jsx';
 // "Request time off" form. A doctor files for themselves (the lead doctor approves it).
 // The lead doctor can also file for another doctor (doctors = list to choose from); that is
 // approved at once, e.g. when a doctor calls in sick.
-export default function LeaveRequestModal({ date, clinicDays, doctors, isLead, onClose, onSaved }) {
+// doctorId (optional): preselects the doctor when the lead doctor clicked in that doctor's column.
+export default function LeaveRequestModal({ date, doctorId, clinicDays, doctors, isLead, onClose, onSaved }) {
   const [form, setForm] = useState({
-    doctorId: '', leaveType: 'personal', part: 'whole', startDate: date, endDate: date, startTime: '', endTime: '', reason: '',
+    doctorId: doctorId && doctors && doctors.some((d) => d.id === doctorId) ? String(doctorId) : '', leaveType: 'personal', part: 'whole', startDate: date, endDate: date, startTime: '', endTime: '', reason: '',
   });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');

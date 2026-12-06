@@ -37,7 +37,6 @@ export default function MySchedule() {
           <h1>My schedule</h1>
           <p>You work the clinic&apos;s opening hours on your duty days. Click a day to request time off (whole day, half day or a few hours); the lead doctor approves it.</p>
         </div>
-        <button type="button" className="btn" onClick={() => setRequestDate(today)}>+ Request time off</button>
       </div>
 
       {clinic.data && duty.data && (
@@ -49,7 +48,9 @@ export default function MySchedule() {
           refreshKey={refreshKey}
           notify={notify}
           onEmptyClick={(d) => setRequestDate(d)}
-          hint="Click an empty part of a day to request time off for it. Click a date to open that day."
+          actionLabel="+ Request time off"
+          onAction={() => setRequestDate(today)}
+          hint="Click an empty part of any day (Day, Week or Month) to request time off for it. Click a date number to open that day."
           monthDayClass={(d) => (!clinicDay(d)?.isOpen || (myDuty && !myDuty.days[dayOfWeek(d)]) ? 'closed' : '')}
           renderMonthDay={(date, { items, leave: monthLeave, clinicDay: cd, openAppointment }) => {
             const mine = leavesOn(monthLeave, user.id, date);

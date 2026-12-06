@@ -631,3 +631,7 @@ fieldset.readonly-form:disabled select:has(option[value=""]:checked) { color: tr
 .mg-ev-who { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mg-ev.st-cancelled { text-decoration: none; }
 .mg-ev.st-cancelled span { text-decoration: line-through; }
+.mg-day.clickable { cursor: pointer; }
+.mg-day.clickable:hover { background-color: rgba(0,0,0,.02); }
+.kind-switch { margin-bottom: 14px; }
+.seg button:disabled { opacity: .45; cursor: not-allowed; }
