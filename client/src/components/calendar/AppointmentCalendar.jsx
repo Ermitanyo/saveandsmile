@@ -10,8 +10,9 @@ import MonthGrid from './MonthGrid.jsx';
 import AppointmentRow from '../AppointmentRow.jsx';
 
 const PX_PER_MIN = 1.2; // 30 minutes = 36 px
-// Over and needing no action: hidden unless "Show cancelled & missed" is ticked.
-const HIDDEN = ['cancelled', 'expired', 'no_show'];
+// Unpaid bookings that ran out of time: hidden unless "Show expired" is ticked.
+// Everything else (confirmed, arrived, completed, cancelled, no-show...) is shown, coloured by status.
+const HIDDEN = ['expired'];
 
 // Where the appointments sit inside one column: overlapping ones share the width side by side.
 function layout(items) {
@@ -102,9 +103,13 @@ export default function AppointmentCalendar({
   const event = (a, style) => (
     <button key={a.id} type="button" className={`cal-event st-${a.status}`} style={{ ...style, borderLeftColor: doctorColor(doctors, a.doctorId) }}
       onClick={(e) => { e.stopPropagation(); setOpenId(a.id); }} title={`${fmtTime(a.startTime)} ${a.patientName} · ${a.service?.name} · ${a.doctorName} · ${STATUS_LABELS[a.status]}`}>
-      <span className="ev-time">{fmtTime(a.startTime)}</span>
-      <span className="ev-name">{a.isEmergency ? '⚠ ' : ''}{a.patientName}</span>
-      <span className="ev-meta">{a.service?.name}{view !== 'day' ? ` · ${a.doctorName}` : ''}</span>
+      {/* Line 1: time and service. Line 2: patient (and status when it is not simply confirmed). */}
+      <span className="ev-line"><span className="ev-time">{fmtTime(a.startTime)}</span> <span className="ev-service">{a.service?.name}</span></span>
+      <span className="ev-name">
+        {a.isEmergency ? '⚠ ' : ''}{a.patientName}
+        {a.status !== 'confirmed' && <span className="ev-status"> · {STATUS_LABELS[a.status]}</span>}
+      </span>
+      {view !== 'day' && <span className="ev-meta">{a.doctorName}</span>}
     </button>
   );
 
@@ -169,7 +174,7 @@ export default function AppointmentCalendar({
               </select>
             </>
           )}
-          <label className="check small"><input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} /> Show cancelled &amp; missed</label>
+          <label className="check small"><input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} /> Show expired (unpaid)</label>
           <div className="seg" role="group" aria-label="View">
             {['day', 'week', 'month'].map((v) => (
               <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{v[0].toUpperCase() + v.slice(1)}</button>
@@ -181,7 +186,11 @@ export default function AppointmentCalendar({
 
       <div className="cal-legend">
         {!lockDoctor && (doctors || []).map((d) => <span key={d.id}><i style={{ background: doctorColor(doctors, d.id) }} />{d.name}</span>)}
-        <span><i className="lg-pending" />Pending appointment</span><span><i className="lg-shade" />Not available</span>
+        <span><i className="lg-pending" />Pending</span>
+        <span><i className="lg-st arrived" />Arrived / with doctor</span>
+        <span><i className="lg-st completed" />Completed</span>
+        <span><i className="lg-st no_show" />No-show</span>
+        <span><i className="lg-st cancelled" />Cancelled</span><span><i className="lg-shade" />Not available</span>
         {leaveStatus.includes('pending') && <span><i className="lg-shade pending" />Leave waiting for approval</span>}
       </div>
       {hint && <p className="muted small" style={{ margin: '0 0 8px' }}>{hint}</p>}
@@ -206,8 +215,9 @@ export default function AppointmentCalendar({
                   return <span key={d.id} className={`mg-leave${waiting ? ' pending' : ''}`}>{d.name} {waiting ? 'asked for leave' : 'on leave'}</span>;
                 })}
                 {items.slice(0, 3).map((a) => (
-                  <button key={a.id} type="button" className={`mg-ev st-${a.status}`} style={{ borderLeftColor: doctorColor(doctors, a.doctorId) }} onClick={() => setOpenId(a.id)}>
-                    {fmtTime(a.startTime)} {a.patientName}
+                  <button key={a.id} type="button" className={`mg-ev st-${a.status}`} style={{ borderLeftColor: doctorColor(doctors, a.doctorId) }} onClick={() => setOpenId(a.id)}
+                    title={`${fmtTime(a.startTime)} ${a.service?.name} · ${a.patientName} · ${STATUS_LABELS[a.status]}`}>
+                    {fmtTime(a.startTime)} {a.service?.name} · {a.patientName}
                   </button>
                 ))}
                 {items.length > 3 && (

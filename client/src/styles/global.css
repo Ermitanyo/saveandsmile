@@ -560,6 +560,15 @@ fieldset.readonly-form:disabled input[type=checkbox], fieldset.readonly-form:dis
 .cal-event .ev-time { font-weight: 700; }
 .cal-event .ev-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-event .ev-meta { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-event .ev-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-event .ev-service { font-weight: 700; color: var(--brand-strong); }
+.cal-event .ev-status { font-weight: 600; color: var(--muted); }
+.cal-event.st-cancelled { text-decoration: none; }
+.cal-event.st-cancelled .ev-line, .cal-event.st-cancelled .ev-name { text-decoration: line-through; }
+.cal-legend i.lg-st.arrived { background: var(--info-bg); border: 1px solid var(--info); }
+.cal-legend i.lg-st.completed { background: var(--success-bg); border: 1px solid var(--success); }
+.cal-legend i.lg-st.no_show { background: var(--danger-bg); border: 1px solid var(--danger); }
+.cal-legend i.lg-st.cancelled { background: #fff; border: 1px solid var(--line-strong); opacity: 0.6; }
 .st-pending { background: repeating-linear-gradient(45deg, var(--warn-bg), var(--warn-bg) 4px, #fff 4px, #fff 8px) !important; }
 .st-arrived, .st-in_progress { background: var(--info-bg) !important; }
 .st-completed { background: var(--success-bg) !important; }

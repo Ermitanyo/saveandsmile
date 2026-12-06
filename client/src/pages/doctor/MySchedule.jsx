@@ -66,7 +66,7 @@ export default function MySchedule() {
                 ))}
                 {booked.slice(0, 2).map((a) => (
                   <button key={a.id} type="button" className={`mg-ev st-${a.status}`} onClick={() => openAppointment(a.id)}>
-                    {fmtTime(a.startTime)} {a.patientName}
+                    {fmtTime(a.startTime)} {a.service?.name} · {a.patientName}
                   </button>
                 ))}
                 {booked.length > 2 && <span className="mg-tag">+{booked.length - 2} more</span>}

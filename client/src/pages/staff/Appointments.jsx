@@ -12,9 +12,9 @@ import AppointmentCalendar from '../../components/calendar/AppointmentCalendar.j
 import WalkIn from './WalkIn.jsx';
 import { useAuth } from '../../hooks/AuthContext.jsx';
 
-// Statuses that are over and need no action: hidden unless the user asks for them.
-// They stay in the patient's record (Patients → open a patient → Appointment history).
-const ACTIVE = ['pending', 'confirmed', 'rescheduled', 'arrived', 'in_progress', 'completed'];
+// Default list: every status except expired (unpaid bookings that ran out of time).
+// Expired ones stay in the patient's file (Patients → open a patient → Appointments → History).
+const ACTIVE = ['pending', 'confirmed', 'rescheduled', 'arrived', 'in_progress', 'completed', 'cancelled', 'no_show'];
 
 // Booking for a patient who phoned (any future date). Walk-ins (today, at the desk) use the Walk-ins tab.
 function NewBookingModal({ onClose, onBooked }) {
@@ -86,7 +86,7 @@ export default function Appointments() {
   const location = useLocation();
   const { can } = useAuth();
   // The dashboard can open this page already filtered (e.g. "pending" requests to review).
-  // 'active' hides cancelled, no-show and expired visits.
+  // 'active' = everything except expired unpaid bookings.
   const [filters, setFilters] = useState({ status: location.state?.status || 'active', from: todayManila(), to: '', search: '', doctorId: '' });
   const doctors = useAsync(async () => (await api.get('/doctors')).data, []);
   const [applied, setApplied] = useState(filters);
@@ -134,7 +134,7 @@ export default function Appointments() {
           <Field id="f-search" label="Search"><input id="f-search" type="search" placeholder="Name or phone" value={filters.search} onChange={set('search')} /></Field>
           <Field id="f-status" label="Status">
             <select id="f-status" value={filters.status} onChange={set('status')}>
-              <option value="active">Active (hide cancelled, no-show, expired)</option>
+              <option value="active">All except expired (unpaid)</option>
               <option value="">All statuses</option>
               {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
