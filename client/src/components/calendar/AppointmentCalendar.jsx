@@ -32,23 +32,32 @@ function rangeFor(view, cursor) {
   return [g[0], g[41]];
 }
 
-// Google-Calendar-style board for the clinic: Day (one column per doctor), Week and Month views.
-// Doctors' approved leave and regular days off are shaded so staff see who is available.
-export default function AppointmentCalendar({ doctors, notify, onNewBooking }) {
-  const [view, setView] = useState('week');
+// Google-Calendar-style board: Day (one column per doctor), Week and Month views.
+// Doctors' leave and regular days off are shaded so everyone sees who is available.
+// Used on Appointments (front desk), My schedule (one doctor) and Doctor schedules (lead doctor).
+//   lockDoctor     only one doctor is shown (hides the doctor menu)
+//   leaveStatus    which leave to shade: 'approved', or 'approved,pending' to also show requests
+//   onEmptyClick   called with a date when an empty part of a day is clicked (e.g. request time off)
+//   renderMonthDay / monthDayClass   custom month cells
+//   refreshKey     change it to reload appointments and leave
+export default function AppointmentCalendar({
+  doctors, notify, onNewBooking, lockDoctor = false, leaveStatus = 'approved', onEmptyClick,
+  renderMonthDay, monthDayClass, refreshKey = 0, initialView = 'week', hint,
+}) {
+  const [view, setView] = useState(initialView);
   const [cursor, setCursor] = useState(todayManila());
-  const [doctorId, setDoctorId] = useState('');
+  const [doctorId, setDoctorId] = useState(lockDoctor && doctors && doctors[0] ? String(doctors[0].id) : '');
   const [showCancelled, setShowCancelled] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [from, to] = rangeFor(view, cursor);
 
   const clinic = useAsync(async () => (await api.get('/schedules')).data, []);
-  const duty = useAsync(async () => (await api.get('/doctors/duty')).data, []);
+  const duty = useAsync(async () => (await api.get('/doctors/duty')).data, [refreshKey]);
   const appts = useAsync(
     async () => (await api.get(`/appointments${qs({ from, to, doctorId, order: 'asc' })}`)).data,
-    [from, to, doctorId],
+    [from, to, doctorId, refreshKey],
   );
-  const leave = useAsync(async () => (await api.get(`/leave${qs({ from, to, status: 'approved' })}`)).data, [from, to]);
+  const leave = useAsync(async () => (await api.get(`/leave${qs({ from, to, status: leaveStatus })}`)).data, [from, to, leaveStatus, refreshKey]);
 
   // Refresh every minute so the board stays current at the front desk.
   useEffect(() => {
@@ -91,7 +100,7 @@ export default function AppointmentCalendar({ doctors, notify, onNewBooking }) {
 
   const event = (a, style) => (
     <button key={a.id} type="button" className={`cal-event st-${a.status}`} style={{ ...style, borderLeftColor: doctorColor(doctors, a.doctorId) }}
-      onClick={() => setOpenId(a.id)} title={`${fmtTime(a.startTime)} ${a.patientName} · ${a.service?.name} · ${a.doctorName} · ${STATUS_LABELS[a.status]}`}>
+      onClick={(e) => { e.stopPropagation(); setOpenId(a.id); }} title={`${fmtTime(a.startTime)} ${a.patientName} · ${a.service?.name} · ${a.doctorName} · ${STATUS_LABELS[a.status]}`}>
       <span className="ev-time">{fmtTime(a.startTime)}</span>
       <span className="ev-name">{a.isEmergency ? '⚠ ' : ''}{a.patientName}</span>
       <span className="ev-meta">{a.service?.name}{view !== 'day' ? ` · ${a.doctorName}` : ''}</span>
@@ -99,11 +108,12 @@ export default function AppointmentCalendar({ doctors, notify, onNewBooking }) {
   );
 
   // One time-grid column (a doctor on a day, or a day for all chosen doctors).
-  const column = (key, items, shades) => (
-    <div key={key} className="tg-col" style={{ height }}>
+  const column = (key, date, items, shades) => (
+    <div key={key} className={`tg-col${onEmptyClick && date >= todayManila() ? ' clickable' : ''}`} style={{ height }}
+      onClick={onEmptyClick && date >= todayManila() ? () => onEmptyClick(date) : undefined}>
       {hours.map((m) => <div key={m} className="tg-line" style={{ top: (m - dayStart) * PX_PER_MIN }} />)}
       {shades.map((s, i) => (
-        <div key={i} className="tg-shade" style={{ top: (s.start - dayStart) * PX_PER_MIN, height: (s.end - s.start) * PX_PER_MIN }}>
+        <div key={i} className={`tg-shade${s.pending ? ' pending' : ''}`} style={{ top: (s.start - dayStart) * PX_PER_MIN, height: (s.end - s.start) * PX_PER_MIN }}>
           <span>{s.label}</span>
         </div>
       ))}
@@ -129,9 +139,11 @@ export default function AppointmentCalendar({ doctors, notify, onNewBooking }) {
     if (dId != null) {
       if (!onDuty(dId, date)) return [{ start: dayStart, end: dayEnd, label: 'Regular day off' }];
       leavesOn(leave.data, dId, date).forEach((l) => {
+        const pending = l.status === 'pending';
+        const label = `${LEAVE_TYPE_LABELS[l.leaveType] || 'On leave'}${pending ? ' (waiting for approval)' : ''}`;
         out.push(l.allDay
-          ? { start: dayStart, end: dayEnd, label: LEAVE_TYPE_LABELS[l.leaveType] || 'On leave' }
-          : { start: toMin(l.startTime), end: toMin(l.endTime), label: LEAVE_TYPE_LABELS[l.leaveType] || 'On leave' });
+          ? { start: dayStart, end: dayEnd, label, pending }
+          : { start: toMin(l.startTime), end: toMin(l.endTime), label, pending });
       });
     }
     return out;
@@ -147,11 +159,15 @@ export default function AppointmentCalendar({ doctors, notify, onNewBooking }) {
           <h2 className="cal-title">{title}</h2>
         </div>
         <div className="row">
-          <label className="sr-only" htmlFor="cal-doctor">Doctor</label>
-          <select id="cal-doctor" value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-            <option value="">All doctors</option>
-            {(doctors || []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
+          {!lockDoctor && (
+            <>
+              <label className="sr-only" htmlFor="cal-doctor">Doctor</label>
+              <select id="cal-doctor" value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+                <option value="">All doctors</option>
+                {(doctors || []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </>
+          )}
           <label className="check small"><input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} /> Show cancelled</label>
           <div className="seg" role="group" aria-label="View">
             {['day', 'week', 'month'].map((v) => (
@@ -163,9 +179,11 @@ export default function AppointmentCalendar({ doctors, notify, onNewBooking }) {
       </div>
 
       <div className="cal-legend">
-        {(doctors || []).map((d) => <span key={d.id}><i style={{ background: doctorColor(doctors, d.id) }} />{d.name}</span>)}
-        <span><i className="lg-pending" />Pending</span><span><i className="lg-shade" />Not available</span>
+        {!lockDoctor && (doctors || []).map((d) => <span key={d.id}><i style={{ background: doctorColor(doctors, d.id) }} />{d.name}</span>)}
+        <span><i className="lg-pending" />Pending appointment</span><span><i className="lg-shade" />Not available</span>
+        {leaveStatus.includes('pending') && <span><i className="lg-shade pending" />Leave waiting for approval</span>}
       </div>
+      {hint && <p className="muted small" style={{ margin: '0 0 8px' }}>{hint}</p>}
 
       <Alert>{appts.error && appts.error.message}</Alert>
       {(appts.loading && !appts.data) && <Spinner />}
@@ -174,13 +192,18 @@ export default function AppointmentCalendar({ doctors, notify, onNewBooking }) {
         <MonthGrid
           month={cursor.slice(0, 7)}
           onDayClick={(d) => { setCursor(d); setView('day'); }}
-          dayClass={(d) => (clinicDay(d) && !clinicDay(d).isOpen ? 'closed' : '')}
-          renderDay={(date) => {
+          dayClass={monthDayClass || ((d) => (clinicDay(d) && !clinicDay(d).isOpen ? 'closed' : ''))}
+          renderDay={renderMonthDay ? (date) => renderMonthDay(date, {
+            items: list.filter((a) => a.date === date), leave: leave.data, clinicDay: clinicDay(date), openAppointment: setOpenId,
+          }) : (date) => {
             const items = list.filter((a) => a.date === date);
             const away = shownDoctors.filter((d) => leavesOn(leave.data, d.id, date).length);
             return (
               <>
-                {away.map((d) => <span key={d.id} className="mg-leave">{d.name} on leave</span>)}
+                {away.map((d) => {
+                  const waiting = leavesOn(leave.data, d.id, date).every((l) => l.status === 'pending');
+                  return <span key={d.id} className={`mg-leave${waiting ? ' pending' : ''}`}>{d.name} {waiting ? 'asked for leave' : 'on leave'}</span>;
+                })}
                 {items.slice(0, 3).map((a) => (
                   <button key={a.id} type="button" className={`mg-ev st-${a.status}`} style={{ borderLeftColor: doctorColor(doctors, a.doctorId) }} onClick={() => setOpenId(a.id)}>
                     {fmtTime(a.startTime)} {a.patientName}
@@ -212,8 +235,8 @@ export default function AppointmentCalendar({ doctors, notify, onNewBooking }) {
               {hours.map((m) => <span key={m} style={{ top: (m - dayStart) * PX_PER_MIN }}>{fmtTime(fromMin(m))}</span>)}
             </div>
             {view === 'day'
-              ? shownDoctors.map((d) => column(`${cursor}-${d.id}`, list.filter((a) => a.date === cursor && a.doctorId === d.id), shadesFor(cursor, d.id)))
-              : weekDays(cursor).map((date) => column(date, list.filter((a) => a.date === date),
+              ? shownDoctors.map((d) => column(`${cursor}-${d.id}`, cursor, list.filter((a) => a.date === cursor && a.doctorId === d.id), shadesFor(cursor, d.id)))
+              : weekDays(cursor).map((date) => column(date, date, list.filter((a) => a.date === date),
                 shadesFor(date, shownDoctors.length === 1 ? shownDoctors[0].id : null)))}
           </div>
           {view === 'week' && shownDoctors.length > 1 && (

@@ -528,6 +528,7 @@ fieldset.readonly-form:disabled input[type=checkbox], fieldset.readonly-form:dis
 .cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 .cal-legend i.lg-pending { background: repeating-linear-gradient(45deg, var(--warn-bg), var(--warn-bg) 3px, #fff 3px, #fff 6px); border: 1px solid var(--warn); }
 .cal-legend i.lg-shade { background: repeating-linear-gradient(45deg, #ece9ef, #ece9ef 3px, #f7f5f9 3px, #f7f5f9 6px); }
+.cal-legend i.lg-shade.pending { background: repeating-linear-gradient(45deg, var(--warn-bg), var(--warn-bg) 3px, #fff 3px, #fff 6px); border: 1px dashed var(--warn); }
 
 .time-grid { overflow-x: auto; }
 .tg-head, .tg-body { display: flex; min-width: 640px; }
@@ -539,9 +540,13 @@ fieldset.readonly-form:disabled input[type=checkbox], fieldset.readonly-form:dis
 .tg-colhead.today strong { background: var(--brand); color: #fff; border-radius: 999px; padding: 1px 7px; }
 .tg-body { border-top: 1px solid var(--line); }
 .tg-col { flex: 1 1 0; min-width: 120px; position: relative; border-left: 1px solid var(--line); }
+.tg-col.clickable { cursor: pointer; }
+.tg-col.clickable:hover { background: rgba(0,0,0,.015); }
 .tg-line { position: absolute; left: 0; right: 0; border-top: 1px solid #f1edf4; }
 .tg-shade { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(45deg, #ece9ef, #ece9ef 4px, #f7f5f9 4px, #f7f5f9 8px); display: flex; align-items: flex-start; justify-content: center; }
 .tg-shade span { font-size: 0.7rem; color: var(--muted); margin-top: 4px; background: rgba(255,255,255,.8); padding: 0 6px; border-radius: 6px; }
+.tg-shade.pending { background: repeating-linear-gradient(45deg, var(--warn-bg), var(--warn-bg) 4px, #fffdf7 4px, #fffdf7 8px); border-top: 1px dashed var(--warn); border-bottom: 1px dashed var(--warn); opacity: .9; }
+.mg-leave.pending { background: var(--warn-bg); color: var(--warn); }
 .tg-now { position: absolute; left: 0; right: 0; border-top: 2px solid var(--danger); z-index: 3; }
 .cal-event { overflow: hidden; text-align: left; border: 1px solid var(--line-strong); border-left: 4px solid var(--brand); border-radius: 6px; background: #fff; padding: 2px 6px; font: inherit; font-size: 0.74rem; line-height: 1.25; cursor: pointer; z-index: 2; display: flex; flex-direction: column; color: var(--ink); box-shadow: var(--shadow-sm); }
 .cal-event:hover { filter: brightness(0.97); z-index: 4; }

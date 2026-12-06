@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { api, qs } from '../../services/api.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useToast } from '../../hooks/useToast.js';
-import { DAY_NAMES, addMonths, fmtMonth, fmtTime, monthOf, todayManila } from '../../lib/format.js';
-import { dayOfWeek, doctorColor, leavesOn, monthGrid } from '../../lib/calendar.js';
+import { DAY_NAMES, fmtTime, todayManila } from '../../lib/format.js';
+import { dayOfWeek, doctorColor, leavesOn } from '../../lib/calendar.js';
 import { Alert, Spinner, Toast } from '../../components/ui.jsx';
-import MonthGrid from '../../components/calendar/MonthGrid.jsx';
+import AppointmentCalendar from '../../components/calendar/AppointmentCalendar.jsx';
 import LeaveRequestModal from '../../components/calendar/LeaveRequestModal.jsx';
 import LeaveList from '../../components/calendar/LeaveList.jsx';
 
-// Lead doctor: approve leave, see the whole team's month, set each doctor's regular duty days.
+// Lead doctor: approve leave, see the whole team on a Day / Week / Month board, set each doctor's regular duty days.
 function DutyDays({ doctors, onSaved, notify }) {
   const [draft, setDraft] = useState({});
   const [busy, setBusy] = useState(null);
@@ -51,24 +51,21 @@ function DutyDays({ doctors, onSaved, notify }) {
 }
 
 export default function DoctorSchedules() {
-  const [month, setMonth] = useState(monthOf(todayManila()));
   const [adding, setAdding] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [toast, notify] = useToast();
-  const grid = monthGrid(month);
   const today = todayManila();
 
   const clinic = useAsync(async () => (await api.get('/schedules')).data, []);
   const duty = useAsync(async () => (await api.get('/doctors/duty')).data, []);
   const pending = useAsync(async () => (await api.get('/leave?status=pending')).data, []);
-  const monthLeave = useAsync(async () => (await api.get(`/leave${qs({ from: grid[0], to: grid[41], status: 'approved,pending' })}`)).data, [month]);
   const upcoming = useAsync(async () => (await api.get(`/leave${qs({ from: today, status: 'approved' })}`)).data, []);
 
   const doctors = duty.data || [];
   const reload = (message) => {
     if (message) notify(message);
-    setAdding(null); pending.reload(); monthLeave.reload(); upcoming.reload();
+    setAdding(null); pending.reload(); upcoming.reload(); setRefreshKey((k) => k + 1);
   };
-  const clinicDay = (date) => (clinic.data || []).find((d) => d.dayOfWeek === dayOfWeek(date));
 
   return (
     <main className="container page stack">
@@ -84,27 +81,20 @@ export default function DoctorSchedules() {
         {pending.data && <LeaveList items={pending.data} showDoctor canReview onChanged={() => reload()} notify={notify} empty="No requests waiting." />}
       </section>
 
-      <section className="card cal-card">
-        <div className="cal-toolbar">
-          <div className="row">
-            <button type="button" className="btn secondary small" onClick={() => setMonth(monthOf(today))}>Today</button>
-            <button type="button" className="btn ghost small" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month">‹</button>
-            <button type="button" className="btn ghost small" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month">›</button>
-            <h2 className="cal-title">{fmtMonth(month)}</h2>
-          </div>
-          <div className="cal-legend" style={{ margin: 0 }}>
-            {doctors.map((d) => <span key={d.id}><i style={{ background: doctorColor(doctors, d.id) }} />{d.name}</span>)}
-          </div>
-        </div>
-        <MonthGrid
-          month={month}
-          onDayClick={(d) => { if (d >= today) setAdding(d); }}
-          dayClass={(d) => (!clinicDay(d)?.isOpen ? 'closed' : '')}
-          renderDay={(date) => {
-            if (!clinicDay(date)?.isOpen) return <span className="mg-tag">Clinic closed</span>;
+      {clinic.data && duty.data && (
+        <AppointmentCalendar
+          doctors={doctors}
+          initialView="day"
+          leaveStatus="approved,pending"
+          refreshKey={refreshKey}
+          notify={notify}
+          onEmptyClick={(d) => setAdding(d)}
+          hint="Day view shows one column per doctor. Click an empty part of a day to add leave for a doctor. Requests still waiting for your approval are shown in yellow."
+          renderMonthDay={(date, { leave: monthLeave, clinicDay: cd }) => {
+            if (!cd || !cd.isOpen) return <span className="mg-tag">Clinic closed</span>;
             return doctors.map((d) => {
               const off = !d.days[dayOfWeek(date)];
-              const l = leavesOn(monthLeave.data, d.id, date)[0];
+              const l = leavesOn(monthLeave, d.id, date)[0];
               if (!off && !l) return null;
               const text = off ? 'day off' : l.allDay ? 'leave' : `off ${fmtTime(l.startTime)}–${fmtTime(l.endTime)}`;
               return (
@@ -115,8 +105,8 @@ export default function DoctorSchedules() {
             });
           }}
         />
-        <p className="muted small" style={{ marginTop: 8 }}>Only doctors who are away are listed on a day; everyone else is on duty. “?” = waiting for approval.</p>
-      </section>
+      )}
+      {(clinic.loading || duty.loading) && <Spinner />}
 
       <section className="card">
         <div className="card-title"><h2>Upcoming approved leave</h2></div>
@@ -124,7 +114,7 @@ export default function DoctorSchedules() {
           canWithdraw={() => true} empty="No upcoming leave." />}
       </section>
 
-      {duty.data && <DutyDays doctors={doctors} onSaved={() => duty.reload()} notify={notify} />}
+      {duty.data && <DutyDays doctors={doctors} onSaved={() => { duty.reload(); setRefreshKey((k) => k + 1); }} notify={notify} />}
 
       {adding && (
         <LeaveRequestModal date={adding} clinicDays={clinic.data} doctors={doctors.filter((d) => !d.isLeadDoctor)} isLead
