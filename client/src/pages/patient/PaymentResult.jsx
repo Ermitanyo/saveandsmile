@@ -41,8 +41,8 @@ export default function PaymentResult({ cancelled = false }) {
           <>
             <div className="done-mark" aria-hidden="true">✓</div>
             <h1>Payment received</h1>
-            <p className="muted">{peso(d.amount)} booking fee for {d.service} on {fmtDate(d.date)} at {fmtTime(d.startTime)}.
-              {d.appointmentStatus === 'confirmed' ? ' Your appointment is confirmed.' : ''}</p>
+            <p className="muted">{peso(d.amount)} deposit for {d.service} on {fmtDate(d.date)} at {fmtTime(d.startTime)}.
+              {d.appointmentStatus === 'confirmed' ? ' Your appointment is confirmed. The deposit is deducted from your treatment bill.' : ''}</p>
             {d.appointmentStatus === 'expired' && <Alert type="warn">Your payment arrived after the booking time ran out. The clinic will refund you or help you rebook.</Alert>}
           </>
         )}
@@ -51,7 +51,7 @@ export default function PaymentResult({ cancelled = false }) {
             <h1>{cancelled ? 'Payment not completed' : 'Waiting for the payment'}</h1>
             <p className="muted">
               {cancelled
-                ? 'No money was taken. Your time is still on hold for a short while: you can pay from My appointments.'
+                ? 'No money was taken. Your time is still on hold for a few minutes: press “Continue payment” in My appointments.'
                 : 'We have not received the payment yet. If you paid, it can take a minute to show. You can check again from My appointments.'}
             </p>
           </>

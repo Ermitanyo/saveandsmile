@@ -9,6 +9,8 @@ import PatientIdentityFields, { formToIdentity, identityToForm } from '../../com
 import GuardiansCard from '../../components/GuardiansCard.jsx';
 import { useToast } from '../../hooks/useToast.js';
 import { Toast } from '../../components/ui.jsx';
+import { useAuth } from '../../hooks/AuthContext.jsx';
+import { SOURCE_LABELS } from '../../lib/policy.js';
 
 export default function PatientDetail() {
   const { id } = useParams();
@@ -21,6 +23,7 @@ export default function PatientDetail() {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, notify] = useToast();
+  const { can } = useAuth();
 
   const load = () => api.get(`/patients/${id}`).then((res) => {
     setData(res.data);
@@ -69,6 +72,11 @@ export default function PatientDetail() {
         <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save patient'}</button>
       </form>
 
+      {data.strikes && (data.strikes.strikes > 0 || data.record.onlineBookingOverride) && (
+        <MissedVisits patientId={record.id} strikes={data.strikes} override={record.onlineBookingOverride}
+          canDecide={can('payments.waive')} onChanged={load} notify={notify} />
+      )}
+
       <GuardiansCard patientId={record.id} guardians={data.guardians} isMinor={data.isMinor} onChanged={load} notify={notify} />
 
       <section className="card" style={{ marginTop: 24 }}>
@@ -81,6 +89,11 @@ export default function PatientDetail() {
               <div className="appt-title">{a.service}</div>
               <div className="appt-meta">{fmtDate(a.date, { year: 'numeric', month: 'short', day: 'numeric' })} · {fmtTime(a.startTime)} · {a.doctorName}</div>
               {a.notes && <div className="appt-meta">“{a.notes}”</div>}
+              <div>
+                {a.source && a.source !== 'online' && <span className="chip info">{SOURCE_LABELS[a.source]}</span>}
+                {a.status === 'no_show' && a.strikeWaived && <span className="chip muted-chip">Excused: {String(a.strikeWaivedReason || '').split(':')[0]}</span>}
+                {a.status === 'no_show' && a.noShowBy === 'system' && <span className="chip muted-chip">Auto no-show at closing</span>}
+              </div>
             </div>
             <div className="appt-side"><StatusBadge status={a.status} /></div>
           </div>
@@ -88,5 +101,43 @@ export default function PatientDetail() {
       </section>
       <Toast toast={toast} />
     </main>
+  );
+}
+
+// Missed visits (strikes) and the doctor's switch to let this patient book online again.
+function MissedVisits({ patientId, strikes, override, canDecide, onChanged, notify }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const toggle = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await api.patch(`/patients/${patientId}/online-booking`, { allowed: !override });
+      notify(res.message);
+      onChanged();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card" style={{ marginTop: 24 }}>
+      <div className="card-title"><h2>Missed visits</h2></div>
+      <p>
+        <strong>{strikes.strikes}</strong> unexcused no-show{strikes.strikes === 1 ? '' : 's'} in the last 12 months
+        ({strikes.recent} in the last 6 months).
+      </p>
+      {strikes.paused && <Alert type="warn">Online booking is paused (3 or more missed visits). The patient can still book by phone.</Alert>}
+      {!strikes.paused && strikes.warning && <Alert type="info">2 or more missed visits in 6 months. Please remind the patient of the late-arrival rules.</Alert>}
+      {override && <Alert type="info">A doctor allowed this patient to keep booking online.</Alert>}
+      {canDecide && (strikes.strikes >= 3 || override) && (
+        <button type="button" className="btn secondary small" onClick={toggle} disabled={busy}>
+          {override ? 'Remove the exception' : 'Allow online booking again'}
+        </button>
+      )}
+      <Alert>{error}</Alert>
+      <p className="muted small">A missed visit stops counting after 12 months, or when the appointment's doctor excuses it (Appointments → Excuse no-show).</p>
+    </section>
   );
 }

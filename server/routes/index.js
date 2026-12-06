@@ -11,6 +11,7 @@ router.use('/services', require('./serviceRoutes'));
 router.use('/availability', require('./availabilityRoutes'));
 router.use('/schedules', require('./scheduleRoutes'));
 router.use('/appointments', require('./appointmentRoutes'));
+router.use('/waitlist', require('./waitlistRoutes'));
 router.use('/dashboard', require('./dashboardRoutes'));
 router.use('/notifications', require('./notificationRoutes'));
 

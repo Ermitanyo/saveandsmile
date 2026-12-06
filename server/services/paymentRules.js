@@ -37,16 +37,39 @@ function feeStatus(payments = []) {
 }
 
 /**
- * Should the clinic return the fee? Only for a PAID fee when the clinic cancelled, the patient
- * cancelled early enough (not a late cancellation), or the payment arrived after the hold expired.
- * Late cancellations and no-shows keep the fee.
+ * Should the clinic return the deposit? Only when the CLINIC called off the visit (doctor sick,
+ * typhoon closure...), or the payment arrived after the hold had already expired.
+ * Rescheduling keeps the deposit on the appointment; patient-requested cancellations and
+ * no-shows keep it with the clinic (a doctor can still make an exception: refund with a reason).
  */
 function refundDue({ appointment, payments }) {
   const p = currentPayment(payments);
   if (!p || p.status !== 'paid') return false;
-  if (appointment.status === 'expired') return true; // paid after the hold ran out: the slot is gone
-  if (appointment.status !== 'cancelled') return false;
-  return appointment.cancelledBy === 'clinic' || !appointment.cancelledLate;
+  if (appointment.status === 'expired') return true; // paid too late: the slot is gone
+  return appointment.status === 'cancelled' && appointment.cancelledBy === 'clinic';
+}
+
+// Why a doctor waived a deposit, refunded it outside the rules, or excused a no-show.
+const WAIVER_REASONS = {
+  medical: 'Medical emergency / hospitalization',
+  bereavement: 'Death in the family',
+  weather: 'Typhoon / class or work suspension',
+  clinic_error: 'Clinic error',
+  courtesy: 'First-time courtesy (once a year)',
+  other: 'Other (explain in the note)',
+};
+
+/**
+ * Check a waiver request. `lastCourtesyAt`: when this patient last got a courtesy waiver (or null).
+ * Returns { ok: true } or { ok: false, message }.
+ */
+function checkWaiver({ category, note, lastCourtesyAt, now }) {
+  if (!Object.prototype.hasOwnProperty.call(WAIVER_REASONS, category)) return { ok: false, message: 'Please choose a reason.' };
+  if (category === 'other' && !(note && note.trim())) return { ok: false, message: 'Please explain the reason in the note.' };
+  if (category === 'courtesy' && lastCourtesyAt && now.getTime() - new Date(lastCourtesyAt).getTime() < 365 * 24 * 3600000) {
+    return { ok: false, message: 'This patient already had a first-time courtesy in the last 12 months. Please choose another reason.' };
+  }
+  return { ok: true };
 }
 
 /**
@@ -70,5 +93,5 @@ const amountMatches = ({ expectedPesos, paidPesos }) => paidPesos !== null && pa
 
 module.exports = {
   toCentavos, onlineFeeRequired, holdUntil, isHoldExpired, currentPayment, feeStatus, refundDue,
-  verifyCallbackToken, canUseReturnUrls, amountMatches,
+  verifyCallbackToken, canUseReturnUrls, amountMatches, WAIVER_REASONS, checkWaiver,
 };

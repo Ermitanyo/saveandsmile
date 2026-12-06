@@ -19,18 +19,18 @@ function messageFor(status, appointment, serviceName, extra = {}) {
   const reason = extra.reason ? `: ${extra.reason}` : '.';
   switch (status) {
     case 'pending': return extra.awaitingPayment
-      ? `Your booking${who} (${serviceName}, ${fmtWhen(appointment.startAt)}) is on hold. Pay the reservation fee to confirm it.`
+      ? `Your booking${who} (${serviceName}, ${fmtWhen(appointment.startAt)}) is on hold. Pay the deposit to confirm it.`
       : `Your appointment request for ${what} was received. The clinic will confirm it soon.`;
     case 'confirmed': return `The appointment for ${what} is confirmed.`;
     case 'rescheduled': return `The appointment was moved: ${what}.`;
     case 'completed': return `The appointment for ${what} was completed. Thank you for visiting Save & Smile!`;
     case 'no_show': return `The appointment for ${what} was marked as a no-show.`;
     case 'expired': return `The unpaid booking for ${what} expired and the time was released.`;
-    case 'paid': return `We received the reservation fee for ${what}.`;
+    case 'paid': return `We received the deposit for ${what}.`;
     case 'reminder': return `Reminder: ${what}. Show your check-in QR code at the front desk.`;
     case 'cancelled': return extra.declined
       ? `The appointment request for ${what} could not be accepted${reason}`
-      : `The appointment for ${what} was cancelled${reason}`;
+      : `The appointment for ${what} was cancelled${reason}${extra.refund ? ' Your deposit will be refunded.' : ''}`;
     default: return `The appointment for ${what} was updated.`;
   }
 }
@@ -63,7 +63,7 @@ async function emailPatient({ appointment, serviceName, status, extra, userIds, 
       dateText: dateText(appointment.startAt), timeText: timeText(appointment.startAt),
       awaitingPayment: Boolean(extra.awaitingPayment),
       holdUntilText: appointment.holdExpiresAt ? timeText(appointment.holdExpiresAt) : '',
-      declined: Boolean(extra.declined), reason: extra.reason || '', appUrl: config.appUrl,
+      declined: Boolean(extra.declined), refund: Boolean(extra.refund), reason: extra.reason || '', appUrl: config.appUrl,
     });
     if (mail) await sendEmail({ to: r.email, ...mail });
   }

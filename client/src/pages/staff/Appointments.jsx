@@ -15,7 +15,7 @@ function NewBookingModal({ preset, onClose, onBooked }) {
   const [patients, setPatients] = useState([]);
   const [patient, setPatient] = useState(preset || null);
   const [serviceId, setServiceId] = useState('');
-  const [doctorId, setDoctorId] = useState('any');
+  const [doctorId, setDoctorId] = useState('');
   const [slot, setSlot] = useState({ date: '', startTime: '' });
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,7 +33,7 @@ function NewBookingModal({ preset, onClose, onBooked }) {
     setBusy(true);
     setError('');
     try {
-      await api.post('/appointments', { patientRecordId: patient.id, doctorId, serviceId: Number(serviceId), date: slot.date, startTime: slot.startTime, notes: notes || undefined });
+      await api.post('/appointments', { patientRecordId: patient.id, doctorId: Number(doctorId), source: 'phone', serviceId: Number(serviceId), date: slot.date, startTime: slot.startTime, notes: notes || undefined });
       onBooked();
     } catch (e) {
       setError(e.message);
@@ -44,7 +44,8 @@ function NewBookingModal({ preset, onClose, onBooked }) {
   };
 
   return (
-    <Modal title="New booking (walk-in / phone call)" onClose={onClose} wide>
+    <Modal title="New booking (phone call)" onClose={onClose} wide>
+      <p className="muted small">Patient at the desk right now? Use <strong>Walk-ins</strong> instead. The deposit for phone bookings is paid at the desk.</p>
       <div className="stack">
         {!patient ? (
           <div>
@@ -75,11 +76,11 @@ function NewBookingModal({ preset, onClose, onBooked }) {
             </Field>
             <Field id="nb-doctor" label="Doctor">
               <select id="nb-doctor" value={doctorId} onChange={(e) => { setDoctorId(e.target.value); setSlot({ date: '', startTime: '' }); }}>
-                <option value="any">First available</option>
+                <option value="">Choose a doctor…</option>
                 {(doctors.data || []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
             </Field>
-            {serviceId && <SlotPicker serviceId={serviceId} doctorId={doctorId} value={slot} onChange={setSlot} />}
+            {serviceId && doctorId && <SlotPicker serviceId={serviceId} doctorId={doctorId} value={slot} onChange={setSlot} />}
             <Field id="nb-notes" label="Notes (optional)">
               <input id="nb-notes" type="text" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
             </Field>
@@ -89,7 +90,7 @@ function NewBookingModal({ preset, onClose, onBooked }) {
       </div>
       <div className="modal-actions">
         <button type="button" className="btn secondary" onClick={onClose} disabled={busy}>Cancel</button>
-        <button type="button" className="btn" onClick={submit} disabled={busy || !patient || !serviceId || !slot.startTime}>
+        <button type="button" className="btn" onClick={submit} disabled={busy || !patient || !serviceId || !doctorId || !slot.startTime}>
           {busy ? 'Booking…' : 'Book (confirmed)'}
         </button>
       </div>

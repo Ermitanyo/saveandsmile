@@ -5,6 +5,7 @@ const models = require('../models');
 const { sequelize, PatientRecord, Appointment, Service, User, DoctorProfile, Guardianship } = models;
 const AppError = require('../utils/AppError');
 const asyncHandler = require('../utils/asyncHandler');
+const { strikesFor } = require('../services/strikeService');
 const { ok, created } = require('../utils/respond');
 const { Validator, parseId } = require('../utils/validate');
 const { parseProfile, parseIdentity } = require('../utils/profileFields');
@@ -92,10 +93,12 @@ exports.getOne = asyncHandler(async (req, res) => {
     id: a.id, status: a.status, service: a.service ? a.service.name : null,
     doctorName: a.doctor && a.doctor.doctorProfile ? a.doctor.doctorProfile.displayName : null,
     date: manilaDate(a.startAt), startTime: manilaTime(a.startAt), notes: a.notes,
+    doctorId: a.doctorId, source: a.source, noShowBy: a.noShowBy, strikeWaived: a.strikeWaived, strikeWaivedReason: a.strikeWaivedReason,
   }));
+  const strikes = (await strikesFor([id])).get(id);
   return ok(res, {
     record, hasAccount: Boolean(record.userId), age: ageOn(record.birthDate, today), isMinor: isMinor(record.birthDate, today),
-    guardians: guardians.map(shapeGuardian), appointments: history,
+    guardians: guardians.map(shapeGuardian), appointments: history, strikes,
   });
 });
 
@@ -123,6 +126,17 @@ exports.update = asyncHandler(async (req, res) => {
   return ok(res, record, 'Patient saved');
 });
 
+// PATCH /api/patients/:id/online-booking  { allowed: true|false }  (doctors)
+// 3 missed visits pause online booking; a doctor can let this patient book online again.
+exports.setOnlineBooking = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, 'patient ID');
+  const record = await PatientRecord.findByPk(id);
+  if (!record) throw new AppError(404, 'We could not find this patient.', 'NOT_FOUND');
+  if (typeof req.body.allowed !== 'boolean') throw new AppError(400, 'Please choose allow or pause.', 'VALIDATION_ERROR');
+  await record.update({ onlineBookingOverride: req.body.allowed });
+  await audit({ actor: req.user, action: 'patient.online_booking', entity: 'PatientRecord', entityId: id, summary: req.body.allowed ? 'Doctor allowed online booking again' : 'Online booking override removed' });
+  return ok(res, { strikes: (await strikesFor([id])).get(id) }, req.body.allowed ? 'Online booking allowed again' : 'Override removed');
+});
 
 // ---- Guardians (staff and doctors) -------------------------------------------------
 

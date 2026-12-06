@@ -3,6 +3,7 @@ const app = require('./app');
 const { sequelize } = require('./models');
 const { expireHolds } = require('./services/paymentService');
 const { sendDueReminders } = require('./services/reminderService');
+const { markMissedVisits } = require('./services/noShowService');
 const { emailConfigured } = require('./services/emailService');
 
 async function start() {
@@ -48,10 +49,15 @@ async function start() {
     sendDueReminders().catch((err) => console.warn('[reminders] skipped:', err.message));
   }, 10 * 60 * 1000);
 
-  // Every minute: release unpaid online bookings whose 30-minute hold is over.
+  // Every minute: release unpaid online bookings whose 15-minute hold is over.
   setInterval(() => {
     expireHolds().catch((err) => console.warn('[payments] hold sweep skipped:', err.message));
   }, 60 * 1000);
+
+  // Every 5 minutes: after closing time, visits nobody checked in become no-shows.
+  setInterval(() => {
+    markMissedVisits().catch((err) => console.warn('[no-show] sweep skipped:', err.message));
+  }, 5 * 60 * 1000);
 }
 
 start();

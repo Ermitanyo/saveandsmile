@@ -12,7 +12,8 @@ const { accessibleRecordIds } = require('../services/patientAccess');
 const { getSettings } = require('../services/settingsService');
 const { audit } = require('../services/auditService');
 const xendit = require('../services/xenditClient');
-const { verifyCallbackToken, isHoldExpired, currentPayment, refundDue } = require('../services/paymentRules');
+const { verifyCallbackToken, isHoldExpired, currentPayment, refundDue, checkWaiver, WAIVER_REASONS } = require('../services/paymentRules');
+const { lastCourtesyAt } = require('../services/strikeService');
 const { startCheckout, markOnlinePaid, refreshFromProvider } = require('../services/paymentService');
 
 // An appointment this user may see (patients: only records they manage), with its payments.
@@ -142,10 +143,26 @@ exports.recordManual = asyncHandler(async (req, res) => {
   return created(res, publicPayment(payment), 'Payment recorded');
 });
 
-// POST /api/payments/appointment/:id/waive  { reason }  (doctors)
+// Waivers and refunds are decided by the doctor the appointment is booked with, for a listed reason.
+function onlyOwnDoctor(req, appt) {
+  if (appt.doctorId !== req.user.id) throw new AppError(403, 'Only the doctor of this appointment can do this.', 'DOCTOR_ONLY');
+}
+async function readWaiverReason(req, appt, { required = true } = {}) {
+  const v = new Validator(req.body);
+  v.oneOf('reasonCategory', Object.keys(WAIVER_REASONS), { label: 'Reason', required }).string('notes', { label: 'Note', required: false, max: 255 });
+  const data = v.done();
+  if (!data.reasonCategory) return data;
+  const check = checkWaiver({ category: data.reasonCategory, note: data.notes, lastCourtesyAt: await lastCourtesyAt(appt.patientRecordId), now: new Date() });
+  if (!check.ok) throw new AppError(409, check.message, 'WAIVER_NOT_ALLOWED');
+  return data;
+}
+
+// POST /api/payments/appointment/:id/waive  { reasonCategory, notes? }  (the appointment's doctor)
 exports.waive = asyncHandler(async (req, res) => {
-  const { reason } = new Validator(req.body).string('reason', { label: 'Reason', max: 255 }).done();
   const appt = await loadAppointment(req, parseId(req.params.id, 'appointment ID'));
+  onlyOwnDoctor(req, appt);
+  const { reasonCategory, notes } = await readWaiverReason(req, appt);
+  const reason = `${WAIVER_REASONS[reasonCategory]}${notes ? `: ${notes}` : ''}`;
   if (['paid', 'waived'].includes((currentPayment(appt.payments) || {}).status)) {
     throw new AppError(409, 'The booking fee for this appointment is already settled.', 'ALREADY_PAID');
   }
@@ -153,7 +170,7 @@ exports.waive = asyncHandler(async (req, res) => {
   const payment = await sequelize.transaction(async (transaction) => {
     afterCommit = await closePendingOnline(appt, transaction);
     const p = await Payment.create({
-      appointmentId: appt.id, method: 'waived', status: 'waived', amount: 0, recordedById: req.user.id, notes: reason,
+      appointmentId: appt.id, method: 'waived', status: 'waived', amount: 0, recordedById: req.user.id, notes: reason.slice(0, 255), reasonCategory,
     }, { transaction });
     if (appt.holdExpiresAt) await appt.update({ holdExpiresAt: null }, { transaction });
     await audit({ actor: req.user, action: 'payment.waive', entity: 'Payment', entityId: p.id, summary: 'Booking fee waived', transaction });
@@ -163,24 +180,28 @@ exports.waive = asyncHandler(async (req, res) => {
   return created(res, publicPayment(payment), 'Booking fee waived');
 });
 
-// POST /api/payments/:id/refund  { notes? }  (doctors). Online: refunded through Xendit.
-// Cash / GCash / bank: records that the clinic returned the money.
+// POST /api/payments/:id/refund  { reasonCategory?, notes? }  (the appointment's doctor)
+// Due (clinic cancelled, or paid after the hold expired): no reason needed. Otherwise the doctor
+// can still make an exception for a listed reason (medical emergency, typhoon...).
+// Online: refunded through Xendit. Cash / GCash / bank: records that the clinic returned the money.
 exports.refund = asyncHandler(async (req, res) => {
-  const { notes } = new Validator(req.body).string('notes', { label: 'Notes', required: false, max: 255 }).done();
   const payment = await Payment.findByPk(parseId(req.params.id, 'payment ID'));
   if (!payment) throw new AppError(404, 'We could not find this payment.', 'NOT_FOUND');
-  if (payment.status !== 'paid') throw new AppError(409, 'Only a paid booking fee can be refunded.', 'NOT_REFUNDABLE');
+  if (payment.status !== 'paid') throw new AppError(409, 'Only a paid deposit can be refunded.', 'NOT_REFUNDABLE');
   const appt = await loadAppointment(req, payment.appointmentId);
-  if (!refundDue({ appointment: appt, payments: appt.payments })) {
-    throw new AppError(409, 'This fee is not due for a refund (late cancellations and no-shows keep the fee). A doctor can still decide otherwise by contacting the patient.', 'NOT_REFUNDABLE');
+  onlyOwnDoctor(req, appt);
+  const due = refundDue({ appointment: appt, payments: appt.payments });
+  if (!due && !['cancelled', 'no_show', 'expired'].includes(appt.status)) {
+    throw new AppError(409, 'The deposit stays with an active appointment and is deducted from the bill.', 'NOT_REFUNDABLE');
   }
+  const { reasonCategory, notes } = await readWaiverReason(req, appt, { required: !due });
   let providerRefundId = null;
   if (payment.method === 'online') {
     if (!payment.providerPaymentId) throw new AppError(409, 'This online payment has no Xendit payment ID, so it must be refunded from the Xendit dashboard.', 'NOT_REFUNDABLE');
     const r = await xendit.refundPayment({ paymentId: payment.providerPaymentId, amountPesos: Number(payment.amount), reference: `SS-REFUND-P${payment.id}` });
     providerRefundId = r.id;
   }
-  await payment.update({ status: 'refunded', refundedAt: new Date(), providerRefundId, notes: notes || payment.notes });
+  await payment.update({ status: 'refunded', refundedAt: new Date(), providerRefundId, notes: notes || payment.notes, reasonCategory: reasonCategory || payment.reasonCategory });
   await audit({ actor: req.user, action: 'payment.refund', entity: 'Payment', entityId: payment.id, summary: `Refunded ₱${payment.amount} (${payment.method})` });
   return ok(res, publicPayment(payment), payment.method === 'online' ? 'Refund sent through Xendit' : 'Refund recorded');
 });

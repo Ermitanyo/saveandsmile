@@ -7,6 +7,7 @@ const sequelize = require('../config/database');
 // arrived      = checked in at the front desk
 // in_progress  = with the doctor
 // completed, cancelled, no_show, expired (unpaid hold that timed out) = final
+const SOURCES = ['online', 'phone', 'walk_in'];
 const STATUSES = ['pending', 'confirmed', 'rescheduled', 'arrived', 'in_progress', 'completed', 'cancelled', 'no_show', 'expired'];
 
 const Appointment = sequelize.define(
@@ -39,12 +40,21 @@ const Appointment = sequelize.define(
     arrivedAt: { type: DataTypes.DATE, allowNull: true },
     startedAt: { type: DataTypes.DATE, allowNull: true },
     completedAt: { type: DataTypes.DATE, allowNull: true },
-    // Patients may reschedule once themselves; staff can allow more.
+    // Times the patient moved it themselves (limit 2, statusRules.PATIENT_RESCHEDULE_LIMIT).
     patientRescheduleCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     // Unpaid online holds expire at this moment (null = no hold).
     holdExpiresAt: { type: DataTypes.DATE, allowNull: true },
     // When the "your appointment is tomorrow" email was sent (so it is sent only once)
     reminderSentAt: { type: DataTypes.DATE, allowNull: true },
+    // How the booking came in: online (patient app), phone (staff typed it in), walk_in (at the desk)
+    source: { type: DataTypes.STRING(10), allowNull: false, defaultValue: 'online', validate: { isIn: [SOURCES] } },
+    isEmergency: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // walk-in in pain: doctor sees it first
+    // No-show: when it was recorded and by whom ('staff' or 'system' = closing-time sweep)
+    noShowAt: { type: DataTypes.DATE, allowNull: true },
+    noShowBy: { type: DataTypes.STRING(10), allowNull: true },
+    // A doctor excused this no-show (it no longer counts as a strike)
+    strikeWaived: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    strikeWaivedReason: { type: DataTypes.STRING(255), allowNull: true },
   },
   {
     tableName: 'Appointments',
@@ -58,4 +68,5 @@ const Appointment = sequelize.define(
 );
 
 Appointment.STATUSES = STATUSES;
+Appointment.SOURCES = SOURCES;
 module.exports = Appointment;

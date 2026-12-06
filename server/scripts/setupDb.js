@@ -75,6 +75,15 @@ async function enableRowLevelSecurity() {
 const UPGRADES = [
   { table: 'Users', column: 'authUserId', sql: 'ALTER TABLE "Users" ADD COLUMN "authUserId" UUID UNIQUE' },
   { table: 'Appointments', column: 'reminderSentAt', sql: 'ALTER TABLE "Appointments" ADD COLUMN "reminderSentAt" TIMESTAMP WITH TIME ZONE' },
+  // Appointment policy (December 2026): booking source, emergencies, no-shows and strikes
+  { table: 'Appointments', column: 'source', sql: `ALTER TABLE "Appointments" ADD COLUMN "source" VARCHAR(10) NOT NULL DEFAULT 'online'` },
+  { table: 'Appointments', column: 'isEmergency', sql: 'ALTER TABLE "Appointments" ADD COLUMN "isEmergency" BOOLEAN NOT NULL DEFAULT false' },
+  { table: 'Appointments', column: 'noShowAt', sql: 'ALTER TABLE "Appointments" ADD COLUMN "noShowAt" TIMESTAMP WITH TIME ZONE' },
+  { table: 'Appointments', column: 'noShowBy', sql: 'ALTER TABLE "Appointments" ADD COLUMN "noShowBy" VARCHAR(10)' },
+  { table: 'Appointments', column: 'strikeWaived', sql: 'ALTER TABLE "Appointments" ADD COLUMN "strikeWaived" BOOLEAN NOT NULL DEFAULT false' },
+  { table: 'Appointments', column: 'strikeWaivedReason', sql: 'ALTER TABLE "Appointments" ADD COLUMN "strikeWaivedReason" VARCHAR(255)' },
+  { table: 'Payments', column: 'reasonCategory', sql: 'ALTER TABLE "Payments" ADD COLUMN "reasonCategory" VARCHAR(20)' },
+  { table: 'PatientRecords', column: 'onlineBookingOverride', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "onlineBookingOverride" BOOLEAN NOT NULL DEFAULT false' },
 ];
 
 async function upgradeColumns() {

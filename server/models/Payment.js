@@ -27,6 +27,8 @@ const Payment = sequelize.define(
     paidAt: { type: DataTypes.DATE, allowNull: true },
     refundedAt: { type: DataTypes.DATE, allowNull: true },
     providerRefundId: { type: DataTypes.STRING(80), allowNull: true },
+    // Why a doctor waived or refunded (paymentRules.WAIVER_REASONS), e.g. 'medical', 'clinic_error'
+    reasonCategory: { type: DataTypes.STRING(20), allowNull: true },
   },
   { tableName: 'Payments', indexes: [{ fields: ['appointmentId'] }, { fields: ['status'] }] }
 );

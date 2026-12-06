@@ -44,6 +44,8 @@ const PatientRecord = sequelize.define(
     lastDentalVisit: { type: DataTypes.STRING(120), allowNull: true },
     // Consent to store this information (Data Privacy Act). Treatment consent is still signed at the clinic.
     privacyConsent: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    // 3+ no-shows pause online booking; a doctor can allow it again for this patient.
+    onlineBookingOverride: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     privacyConsentAt: { type: DataTypes.DATE, allowNull: true },
     createdById: { type: DataTypes.INTEGER, allowNull: true },
   },

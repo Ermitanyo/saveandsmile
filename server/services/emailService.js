@@ -8,8 +8,16 @@ const emailConfigured = () => Boolean(config.email.resendKey && config.email.fro
 // "juan@example.com" -> "ju***@example.com" (logs never contain full addresses)
 const mask = (email) => String(email).replace(/^(.{0,2}).*(@.*)$/, '$1***$2');
 
+// Reserved test domains (the demo accounts use @saveandsmile.test): never really sent, so test
+// runs do not bounce and hurt the clinic's sending reputation.
+const isTestAddress = (email) => /\.(test|example|invalid|localhost)$/i.test(String(email).trim());
+
 async function sendEmail({ to, subject, html, text }) {
   if (!to) return { sent: false };
+  if (isTestAddress(to)) {
+    console.log(`[email skipped: test address] "${subject}" -> ${mask(to)}`);
+    return { sent: false };
+  }
   if (!emailConfigured()) {
     console.log(`[email off] "${subject}" -> ${mask(to)}`);
     return { sent: false };
@@ -36,4 +44,4 @@ async function sendEmail({ to, subject, html, text }) {
   }
 }
 
-module.exports = { sendEmail, emailConfigured, mask };
+module.exports = { sendEmail, emailConfigured, mask, isTestAddress };

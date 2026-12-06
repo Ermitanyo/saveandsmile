@@ -63,14 +63,14 @@ export function Modal({ title, onClose, children, wide = false }) {
 }
 
 // Confirmation dialog for important or destructive actions.
-export function ConfirmDialog({ title, message, confirmLabel = 'Confirm', danger = false, busy = false, onConfirm, onCancel, children }) {
+export function ConfirmDialog({ title, message, confirmLabel = 'Confirm', danger = false, busy = false, disabled = false, onConfirm, onCancel, children }) {
   return (
     <Modal title={title} onClose={onCancel}>
       <p>{message}</p>
       {children}
       <div className="modal-actions">
         <button type="button" className="btn secondary" onClick={onCancel} disabled={busy}>Go back</button>
-        <button type="button" className={`btn${danger ? ' danger' : ''}`} onClick={onConfirm} disabled={busy}>
+        <button type="button" className={`btn${danger ? ' danger' : ''}`} onClick={onConfirm} disabled={busy || disabled}>
           {busy ? 'Please wait…' : confirmLabel}
         </button>
       </div>

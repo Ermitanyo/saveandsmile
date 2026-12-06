@@ -14,9 +14,12 @@ export default function BookAppointment() {
   const location = useLocation();
   const navigate = useNavigate();
   const services = useAsync(async () => (await api.get('/services')).data, []);
+  const rules = useAsync(async () => (await api.get('/schedules/settings')).data, []);
   const family = useAsync(async () => (await api.get('/family')).data, []);
   const [recordId, setRecordId] = useState(location.state?.recordId ? String(location.state.recordId) : '');
   const [doctorId, setDoctorId] = useState('');
+  const [doctorName, setDoctorName] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [serviceId, setServiceId] = useState('');
   const [slot, setSlot] = useState(EMPTY_SLOT);
   const [notes, setNotes] = useState('');
@@ -32,7 +35,7 @@ export default function BookAppointment() {
   const person = people.find((e) => String(e.record.id) === forId);
   const step = !forId ? 1 : !doctorId ? 2 : !serviceId ? 3 : !slot.startTime ? 4 : 5;
 
-  const reset = () => { setBooked(null); setRecordId(''); setDoctorId(''); setServiceId(''); setSlot(EMPTY_SLOT); setNotes(''); };
+  const reset = () => { setBooked(null); setRecordId(''); setDoctorId(''); setServiceId(''); setSlot(EMPTY_SLOT); setNotes(''); setAgreed(false); };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -40,8 +43,14 @@ export default function BookAppointment() {
     setError('');
     try {
       const res = await api.post('/appointments', {
-        patientRecordId: Number(forId), doctorId, serviceId: Number(serviceId), date: slot.date, startTime: slot.startTime, notes: notes || undefined,
+        patientRecordId: Number(forId), doctorId: Number(doctorId), serviceId: Number(serviceId), date: slot.date, startTime: slot.startTime,
+        notes: notes || undefined, acceptTerms: agreed,
       });
+      // Deposit due: go straight to Xendit's payment page (it sends the patient back on https).
+      if (res.data.checkoutUrl) {
+        window.location.assign(res.data.checkoutUrl);
+        return;
+      }
       setBooked(res.data);
     } catch (err) {
       setError(err.message);
@@ -55,27 +64,26 @@ export default function BookAppointment() {
   if (booked) {
     const fee = booked.fee || {};
     const holdTime = fee.holdExpiresAt ? fmtDateTimeFromIso(fee.holdExpiresAt).split(', ').pop() : '';
-    const awaitingPayment = fee.canPayOnline;
+    const awaitingPayment = fee.canPayOnline; // only when the payment page could not be opened
     return (
       <main className="container page" style={{ maxWidth: 640 }}>
         <div className="card stack">
-          <h1>{awaitingPayment ? 'Almost done: pay the booking fee' : 'Request sent!'}</h1>
+          <h1>{awaitingPayment ? 'Almost done: pay the deposit' : 'Request sent!'}</h1>
           {awaitingPayment ? (
             <Alert type="warn">
-              We are holding this time for you until <strong>{holdTime}</strong>. Pay the {peso(fee.amount)} booking fee to confirm it.
+              We are holding this time for you until <strong>{holdTime}</strong>. Pay the {peso(fee.amount)} deposit to confirm it.
               If it is not paid by then, the time is released for other patients.
             </Alert>
           ) : (
             <Alert type="success">Your appointment request was saved. You can follow its status under My appointments.</Alert>
           )}
           <p><strong>{booked.service.name}</strong> for {booked.patientName} with {booked.doctorName}<br />{fmtDate(booked.date)} at {fmtTime(booked.startTime)}</p>
-          {booked.checkoutError && <Alert>{booked.checkoutError} You can try again with the button below or from My appointments.</Alert>}
+          {booked.checkoutError && <Alert>{booked.checkoutError} Please try again with the button below.</Alert>}
           <div className="row">
             {awaitingPayment && <FeeActions appointment={booked} notify={() => {}} onChanged={() => navigate('/dashboard')} />}
-            <Link className={awaitingPayment ? 'btn secondary' : 'btn'} to="/dashboard">{awaitingPayment ? 'Pay later (before the hold ends)' : 'View my appointments'}</Link>
+            {!awaitingPayment && <Link className="btn" to="/dashboard">View my appointments</Link>}
             {!awaitingPayment && <button className="btn secondary" type="button" onClick={reset}>Book another</button>}
           </div>
-          {awaitingPayment && <p className="muted small">Pay {peso(fee.amount)} on Xendit's secure page. When you come back here, we check the payment automatically. The fee is not refunded for late cancellations or no-shows.</p>}
         </div>
       </main>
     );
@@ -114,7 +122,7 @@ export default function BookAppointment() {
           {forId && (
             <div className="card">
               <h2>2. Choose a doctor</h2>
-              <DoctorPicker value={doctorId} onChange={(v) => { setDoctorId(v); setSlot(EMPTY_SLOT); }} />
+              <DoctorPicker value={doctorId} onChange={(v, d) => { setDoctorId(v); setDoctorName(d.name); setSlot(EMPTY_SLOT); }} />
             </div>
           )}
 
@@ -142,17 +150,43 @@ export default function BookAppointment() {
             <div className="card">
               <h2>5. Review and send</h2>
               <p><strong>{service.name}</strong> for <strong>{person.record.fullName}</strong><br />{fmtDate(slot.date)}, {fmtTime(slot.startTime)} (Philippine time)<br />
-                {doctorId === 'any' ? 'First available doctor (assigned when you book)' : 'With the doctor you chose'}</p>
+                With {doctorName}</p>
               <Field id="notes" label="Reason for the visit (optional)" hint="For example: tooth pain on the lower left side.">
                 <textarea id="notes" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
               </Field>
+              <BookingRules settings={rules.data} />
+              <label className="check">
+                <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                I have read and agree to the booking rules above.
+              </label>
               <Alert>{error}</Alert>
-              <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send appointment request'}</button>
+              <button className="btn" type="submit" disabled={busy || !agreed}>
+                {busy ? 'Please wait…' : rules.data?.bookingFeeEnabled ? `Book and pay ${peso(rules.data.bookingFeeAmount)} deposit` : 'Send appointment request'}
+              </button>
             </div>
           )}
           {!slot.startTime && error && <Alert>{error}</Alert>}
         </form>
       )}
     </main>
+  );
+}
+
+// The clinic's booking rules, shown before the patient agrees (values come from Clinic settings).
+function BookingRules({ settings: r }) {
+  if (!r) return null;
+  return (
+    <div className="rules-box">
+      <h3>Booking rules</h3>
+      <ul>
+        {Boolean(r.bookingFeeEnabled) && (
+          <li>A <strong>{peso(r.bookingFeeAmount)} deposit</strong> is paid online now. It is <strong>deducted from your treatment bill</strong>. We hold the time for {r.holdMinutes} minutes while you pay.</li>
+        )}
+        <li><strong>No cancellations.</strong> If plans change, you can <strong>reschedule for free</strong> in the app up to {r.cancellationCutoffHours} hours before the visit (at most 2 times), or within 1 hour after booking. Later than that, please call the clinic.</li>
+        <li>Please arrive on time. We wait <strong>{r.graceMinutes} minutes</strong>; after that the visit may be recorded as missed{r.bookingFeeEnabled ? ' and the deposit is not returned' : ''}.</li>
+        <li>If the clinic has to cancel (for example the dentist is sick or a typhoon closes the clinic), you get the full deposit back.</li>
+        <li>Repeated missed visits may pause online booking; you can still book by calling the clinic.</li>
+      </ul>
+    </div>
   );
 }

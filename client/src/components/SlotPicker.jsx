@@ -5,9 +5,9 @@ import { Alert, Spinner } from './ui.jsx';
 
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-// Calendar + time slots for one service and one doctor (or any doctor, doctorId = 'any').
+// Calendar + time slots for one service and one doctor.
 // The server decides which dates and times are free.
-export default function SlotPicker({ serviceId, doctorId = 'any', value, onChange, excludeAppointmentId }) {
+export default function SlotPicker({ serviceId, doctorId, value, onChange, excludeAppointmentId }) {
   const thisMonth = monthOf(todayManila());
   const [month, setMonth] = useState(value?.date ? monthOf(value.date) : thisMonth);
   const [dates, setDates] = useState(new Set());
@@ -19,7 +19,7 @@ export default function SlotPicker({ serviceId, doctorId = 'any', value, onChang
   const selectedDate = value?.date || '';
 
   useEffect(() => {
-    if (!serviceId) return undefined;
+    if (!serviceId || !doctorId) return undefined;
     let cancelled = false;
     setLoadingDates(true);
     setError('');
@@ -31,7 +31,7 @@ export default function SlotPicker({ serviceId, doctorId = 'any', value, onChang
   }, [serviceId, month, doctorId, excludeAppointmentId]);
 
   useEffect(() => {
-    if (!serviceId || !selectedDate) { setSlots([]); return undefined; }
+    if (!serviceId || !doctorId || !selectedDate) { setSlots([]); return undefined; }
     let cancelled = false;
     setLoadingSlots(true);
     api.get(`/availability/slots${qs({ serviceId, date: selectedDate, doctorId, excludeAppointmentId })}`)

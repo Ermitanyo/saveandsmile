@@ -41,3 +41,10 @@ test('reminder goes out 2 to 24 hours before an active appointment, once', () =>
   assert.strictEqual(isReminderDue({ status: 'pending', startAt: at(20), reminderSentAt: null, now }), false);
   assert.strictEqual(isReminderDue({ status: 'confirmed', startAt: at(20), reminderSentAt: now, now }), false); // already sent
 });
+
+test('demo / reserved test addresses are never really emailed', () => {
+  const { isTestAddress } = require('../services/emailService');
+  assert.strictEqual(isTestAddress('patient@saveandsmile.test'), true);
+  assert.strictEqual(isTestAddress('someone@clinic.example'), true);
+  assert.strictEqual(isTestAddress('juan@gmail.com'), false);
+});

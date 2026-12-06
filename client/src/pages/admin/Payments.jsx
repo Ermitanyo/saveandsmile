@@ -20,7 +20,7 @@ export default function Payments() {
     <main className="container page stack">
       <AdminTabs />
       <div className="page-header">
-        <div><h1>Payments</h1><p>Booking fees collected online and at the front desk.</p></div>
+        <div><h1>Payments</h1><p>Deposits collected online and at the front desk.</p></div>
       </div>
 
       <form className="card filter-card" onSubmit={(e) => { e.preventDefault(); setApplied(range); }}>

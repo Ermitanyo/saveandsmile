@@ -1,5 +1,5 @@
 const { manilaDate, manilaTime } = require('../utils/time');
-const { allowedNextStatuses, RESCHEDULABLE } = require('./statusRules');
+const { allowedNextStatuses, canPatientReschedule, visitTiming, RESCHEDULABLE } = require('./statusRules');
 const { isClinicRole } = require('./permissions');
 const config = require('../config');
 const { feeStatus, currentPayment, refundDue, isHoldExpired } = require('./paymentRules');
@@ -22,9 +22,20 @@ function serializeAppointment(appointment, viewer, settings, now = new Date()) {
     endTime: manilaTime(end),
     doctorName: a.doctor && a.doctor.doctorProfile ? a.doctor.doctorProfile.displayName : null,
     patientName: a.patient ? a.patient.fullName : null,
-    allowedStatuses: allowedNextStatuses({ appointment: a, role: viewer.role, settings, now }),
-    canReschedule: clinic && RESCHEDULABLE.includes(a.status),
+    allowedStatuses: allowedNextStatuses({
+      appointment: a, role: viewer.role, settings, now, actor: { id: viewer.id, isLeadDoctor: Boolean(viewer.isLeadDoctor) },
+    }),
+    // Today's active visits: 'upcoming' | 'late' (inside the grace period) | 'overdue' | null
+    timing: visitTiming({ appointment: a, settings, now }),
   };
+  // Rescheduling: the clinic any time it is still active; the patient inside the free windows.
+  if (clinic) {
+    out.canReschedule = RESCHEDULABLE.includes(a.status);
+  } else {
+    const r = canPatientReschedule({ appointment: a, settings, now });
+    out.canReschedule = r.ok;
+    out.rescheduleNote = r.ok ? null : r.message; // e.g. "less than 24 hours away: please call the clinic"
+  }
   // Booking fee summary (the full payment list is only for the clinic).
   const payments = a.payments || [];
   const current = currentPayment(payments);
@@ -38,6 +49,17 @@ function serializeAppointment(appointment, viewer, settings, now = new Date()) {
     holdExpiresAt: a.holdExpiresAt,
     refundDue: refundDue({ appointment: a, payments }),
   };
+  // The appointment's own doctor decides waivers, refund exceptions and excusing a no-show.
+  const ownDoctor = viewer.role === 'doctor' && viewer.id === a.doctorId;
+  out.canWaive = ownDoctor;
+  out.canExcuseNoShow = ownDoctor && a.status === 'no_show' && !a.strikeWaived;
+  // Front-desk call log summary (clinic only).
+  if (clinic) {
+    const calls = (a.contactLogs || []).slice().sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
+    out.callCount = calls.length;
+    out.lastCall = calls[0] || null;
+  }
+  delete out.contactLogs;
   // Clinic: is a parent/guardian needed at check-in? (minor patient, not yet marked present)
   if (clinic && a.patient) {
     out.needsGuardian = guardianPresenceRequired({ birthDate: a.patient.birthDate, today: manilaDate(now) }) && !a.guardianPresent;
@@ -62,7 +84,8 @@ const appointmentIncludes = (models) => [
     include: [{ model: models.DoctorProfile, as: 'doctorProfile', attributes: ['displayName'] }],
   },
   { model: models.Service, as: 'service', attributes: ['id', 'name', 'durationMinutes'] },
-  { model: models.Payment, as: 'payments', attributes: ['id', 'method', 'status', 'amount', 'reference', 'paidAt', 'refundedAt', 'createdAt'] },
+  { model: models.Payment, as: 'payments', attributes: ['id', 'method', 'status', 'amount', 'reference', 'paidAt', 'refundedAt', 'createdAt', 'reasonCategory'] },
+  { model: models.ContactLog, as: 'contactLogs', attributes: ['id', 'outcome', 'etaMinutes', 'note', 'createdAt'] },
 ];
 
 module.exports = { serializeAppointment, appointmentIncludes };

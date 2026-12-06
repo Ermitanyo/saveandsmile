@@ -32,6 +32,10 @@ export function friendlyAuthError(error) {
   if (code === 'weak_password' || /password should/i.test(msg)) return make('Please choose a stronger password: at least 8 characters with a letter and a number.', 'WEAK_PASSWORD');
   if (/rate limit|too many/i.test(msg) || code.startsWith('over_')) return make('Too many attempts. Please wait a few minutes and try again.', 'RATE_LIMITED');
   if (code === 'same_password') return make('Your new password must be different from the old one.');
+  // Supabase could not send its email (usually the SMTP settings in the Supabase dashboard).
+  if (/error sending .*email/i.test(msg)) {
+    return make('We could not send the email right now, so your account was not created yet. Please try again in a few minutes or contact the clinic.', 'EMAIL_SEND_FAILED');
+  }
   if (/fetch|network/i.test(msg)) return make('We could not connect. Please check your internet connection and try again.', 'NETWORK');
   return make('Something went wrong with signing in. Please try again. If it keeps happening, contact the clinic.');
 }

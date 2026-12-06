@@ -30,7 +30,7 @@ export default function PatientDashboard() {
             {data.upcoming.length === 0
               ? <Empty>No upcoming appointments. <Link to="/book">Book one now</Link>.</Empty>
               : data.upcoming.map((a) => <AppointmentRow key={a.id} appointment={a} onChanged={reload} notify={notify} />)}
-            <p className="muted small" style={{ marginTop: 12 }}>“Pending” means the clinic has not confirmed yet. You can cancel online at any time; cancelling shortly before a confirmed visit counts as a late cancellation.</p>
+            <p className="muted small" style={{ marginTop: 12 }}>“Pending” means it is not confirmed yet (deposit not paid, or waiting for the clinic). Appointments cannot be cancelled online; you can reschedule for free until 24 hours before your visit. After that, please call the clinic.</p>
           </section>
           <section className="card">
             <div className="card-title"><h2>History</h2></div>

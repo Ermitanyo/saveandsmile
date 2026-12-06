@@ -24,6 +24,7 @@ import ResetPassword from './pages/ResetPassword.jsx';
 import AuthCallback from './pages/AuthCallback.jsx';
 import CompletePatientForm from './pages/patient/CompletePatientForm.jsx';
 import ScanCheckin from './pages/staff/ScanCheckin.jsx';
+import WalkIn from './pages/staff/WalkIn.jsx';
 import SignupQr from './pages/staff/SignupQr.jsx';
 import PaymentResult from './pages/patient/PaymentResult.jsx';
 import Payments from './pages/admin/Payments.jsx';
@@ -67,6 +68,7 @@ export default function App() {
           <Route path="/staff/appointments" element={clinicOnly(<Appointments />)} />
           <Route path="/staff/patients" element={clinicOnly(<Patients />)} />
           <Route path="/staff/check-in" element={withPerm('appointments.manage', <ScanCheckin />)} />
+          <Route path="/staff/walk-in" element={withPerm('appointments.manage', <WalkIn />)} />
           <Route path="/staff/patients/qr" element={clinicOnly(<SignupQr />)} />
           <Route path="/staff/patients/:id" element={clinicOnly(<PatientDetail />)} />
 

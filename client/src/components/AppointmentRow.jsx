@@ -3,6 +3,7 @@ import { StatusBadge } from './ui.jsx';
 import AppointmentActions from './AppointmentActions.jsx';
 import FeeActions, { FeeChip } from './FeeActions.jsx';
 import CheckinQr from './CheckinQr.jsx';
+import { CALL_OUTCOMES, SOURCE_LABELS, TIMING_LABELS } from '../lib/policy.js';
 
 // Calendar-style date: "DEC / 6 / Sun".
 export const DateTile = ({ date }) => (
@@ -26,8 +27,23 @@ export default function AppointmentRow({ appointment: a, showPatient = false, on
           {fmtTime(a.startTime)} – {fmtTime(a.endTime)} · {a.doctorName}
         </div>
         <div className="appt-meta">
-          {a.patientName}{showPatient && contact && ` · ${contact}`}
+          {a.patientName}
+          {showPatient && contact && <> · <a href={`tel:${contact}`}>{contact}</a></>}
         </div>
+        {showPatient && (
+          <div>
+            {a.timing && <span className={`chip ${a.timing}`}>{TIMING_LABELS[a.timing]}</span>}
+            {a.isEmergency && <span className="chip emergency">Emergency</span>}
+            {a.source && a.source !== 'online' && <span className="chip info">{SOURCE_LABELS[a.source]}</span>}
+            {a.strikes?.paused && <span className="chip alert-chip">Online booking paused ({a.strikes.strikes} missed)</span>}
+            {a.strikes && !a.strikes.paused && a.strikes.warning && <span className="chip minor">{a.strikes.recent} missed visits in 6 months</span>}
+            {a.status === 'no_show' && a.strikeWaived && <span className="chip muted-chip">No-show excused</span>}
+            {a.status === 'no_show' && a.noShowBy === 'system' && <span className="chip muted-chip">Auto no-show at closing</span>}
+          </div>
+        )}
+        {showPatient && a.lastCall && (
+          <div className="appt-meta">Last call: {CALL_OUTCOMES[a.lastCall.outcome]}{a.lastCall.etaMinutes ? ` (about ${a.lastCall.etaMinutes} min)` : ''}</div>
+        )}
         {a.notes && <div className="appt-meta">“{a.notes}”</div>}
         {a.cancelReason && <div className="appt-meta">Reason: {a.cancelReason}</div>}
         <div style={{ marginTop: 4 }}><FeeChip appointment={a} /></div>

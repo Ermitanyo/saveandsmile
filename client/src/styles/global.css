@@ -475,3 +475,16 @@ th:last-child { text-align: right; }
 .scan-view { position: relative; width: 100%; aspect-ratio: 1; max-height: 60vh; border-radius: 14px; overflow: hidden; background: #2a0838; }
 .scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .scan-idle { position: absolute; inset: 0; display: grid; place-items: center; color: #e9d7f0; font-weight: 600; }
+
+/* Booking rules on the review step */
+.rules-box { border: 1px solid var(--border, #e5e0ea); border-radius: 10px; padding: 12px 16px; background: var(--info-bg); margin: 8px 0; }
+.rules-box h3 { margin: 0 0 6px; font-size: 1rem; }
+.rules-box ul { margin: 0; padding-left: 18px; }
+.rules-box li { margin: 4px 0; }
+/* Timeline chips for today's visits and walk-in markers */
+.chip.late { background: var(--warn-bg); color: var(--warn); }
+.chip.overdue { background: var(--danger-bg); color: var(--danger); }
+.chip.upcoming { background: var(--info-bg); color: var(--info); }
+.chip.emergency { background: var(--danger); color: #fff; }
+.call-list { list-style: none; padding: 0; margin: 8px 0; max-height: 220px; overflow: auto; }
+.call-list li { border-bottom: 1px solid #eee; padding: 6px 0; }

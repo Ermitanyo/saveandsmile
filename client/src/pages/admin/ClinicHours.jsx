@@ -11,10 +11,11 @@ const SETTING_LABELS = {
   slotIntervalMinutes: ['Slot interval (minutes)', 'How often an appointment can start, e.g. 30 = 9:00, 9:30, 10:00…'],
   minNoticeHours: ['Minimum notice (hours)', 'Patients cannot book slots that start sooner than this.'],
   maxAdvanceDays: ['Booking window (days)', 'How far ahead patients may book.'],
-  cancellationCutoffHours: ['Cancellation cutoff (hours)', 'Cancelling later than this is a late cancellation; patients can no longer reschedule online.'],
+  cancellationCutoffHours: ['Free reschedule until (hours before)', 'Patients can move their visit online until this many hours before it. Later, they call the clinic.'],
   maxActivePerPatient: ['Open appointments per patient', 'Active appointments one patient may hold at once.'],
-  bookingFeeAmount: ['Booking fee (PHP)', 'Flat, non-refundable reservation fee per online booking.'],
+  bookingFeeAmount: ['Deposit (PHP)', 'Paid online when booking; deducted from the treatment bill. Kept if the patient misses the visit.'],
   holdMinutes: ['Unpaid hold (minutes)', 'An unpaid online booking keeps the time slot this long, then expires.'],
+  graceMinutes: ['Grace period (minutes)', 'A patient within this time after the start is "late"; after it, staff can record a no-show.'],
 };
 
 function BookingRules({ notify }) {
@@ -47,10 +48,10 @@ function BookingRules({ notify }) {
   if (!form) return message ? <Alert>{message}</Alert> : <Spinner />;
   return (
     <form className="card" onSubmit={save} noValidate>
-      <div className="card-title"><h2>Booking rules and booking fee</h2></div>
+      <div className="card-title"><h2>Booking rules and deposit</h2></div>
       <label className="check" style={{ marginBottom: 12 }}>
         <input type="checkbox" checked={Boolean(Number(form.bookingFeeEnabled))} onChange={(e) => setForm({ ...form, bookingFeeEnabled: e.target.checked ? 1 : 0 })} />
-        Online bookings must pay the booking fee (paid online through Xendit; the clinic can also record cash payments)
+        Online bookings pay a deposit through Xendit when booking (bookings made by the clinic pay it at the desk)
       </label>
       <div className="form-grid">
         {Object.entries(SETTING_LABELS).map(([key, [label, hint]]) => (
@@ -135,7 +136,7 @@ export default function ClinicHours() {
   return (
     <main className="container page stack">
       <AdminTabs />
-      <div className="page-header"><div><h1>Clinic settings</h1><p>Clinic-wide opening hours, holidays, booking rules and the booking fee. Each doctor sets their own hours inside these.</p></div></div>
+      <div className="page-header"><div><h1>Clinic settings</h1><p>Clinic-wide opening hours, holidays, booking rules and the deposit. Each doctor sets their own hours inside these.</p></div></div>
       <WeeklyHours title="Clinic opening hours" notify={notify}
         hint="Doctors can only be booked inside these hours. Leave break times empty if there is no clinic-wide break."
         load={async () => (await api.get('/schedules')).data}

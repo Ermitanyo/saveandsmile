@@ -6,7 +6,7 @@ const { computeSlots } = require('../services/slotEngine');
 const { checkTransition, allowedNextStatuses } = require('../services/statusRules');
 const { Validator, parseId } = require('../utils/validate');
 
-const settings = { slotIntervalMinutes: 30, minNoticeHours: 2, maxAdvanceDays: 60, cancellationCutoffHours: 24 };
+const settings = { slotIntervalMinutes: 30, minNoticeHours: 2, maxAdvanceDays: 60, cancellationCutoffHours: 24, graceMinutes: 15 };
 const openDay = { isOpen: true, openTime: '09:00:00', closeTime: '20:00:00', breakStart: null, breakEnd: null };
 const NOW = new Date('2026-11-02T00:00:00+08:00'); // Monday 12:00 AM Manila
 
@@ -77,26 +77,17 @@ test('status transitions: patients cannot confirm or complete', () => {
 });
 
 test('final statuses cannot change', () => {
-  for (const status of ['completed', 'cancelled', 'no_show']) {
+  for (const status of ['completed', 'cancelled', 'expired']) {
     const r = checkTransition({ appointment: { status, startAt: '2026-11-01T02:00:00Z' }, to: 'confirmed', role: 'doctor', settings, now: NOW });
     assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'INVALID_TRANSITION');
   }
 });
 
-test('late patient cancellation is allowed but flagged (fee kept); pending is never late', () => {
-  const soon = '2026-11-02T10:00:00Z'; // 10 hours after NOW
-  const confirmed = { status: 'confirmed', startAt: soon };
-  const pending = { status: 'pending', startAt: soon };
-  assert.deepStrictEqual(checkTransition({ appointment: confirmed, to: 'cancelled', role: 'patient', settings, now: NOW }), { ok: true, late: true });
-  assert.deepStrictEqual(checkTransition({ appointment: pending, to: 'cancelled', role: 'patient', settings, now: NOW }), { ok: true, late: false });
-  assert.strictEqual(checkTransition({ appointment: confirmed, to: 'cancelled', role: 'staff', settings, now: NOW }).ok, true);
-});
-
 test('no-show cannot be recorded before the appointment day', () => {
   const future = { status: 'confirmed', startAt: '2026-11-10T02:00:00Z' };
-  const today = { status: 'confirmed', startAt: '2026-11-02T05:00:00Z' }; // 1 PM Manila today
+  const past = { status: 'confirmed', startAt: '2026-11-01T05:00:00Z' }; // yesterday 1 PM Manila
   assert.strictEqual(checkTransition({ appointment: future, to: 'no_show', role: 'staff', settings, now: NOW }).code, 'TOO_EARLY');
-  assert.strictEqual(checkTransition({ appointment: today, to: 'no_show', role: 'staff', settings, now: NOW }).ok, true);
+  assert.strictEqual(checkTransition({ appointment: past, to: 'no_show', role: 'staff', settings, now: NOW }).ok, true);
   assert.deepStrictEqual(allowedNextStatuses({ appointment: future, role: 'staff', settings, now: NOW }).sort(), ['cancelled']);
 });
 

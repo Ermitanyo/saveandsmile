@@ -75,14 +75,15 @@ const RULE_LABELS = {
   slotIntervalMinutes: 'Slot interval (minutes)',
   minNoticeHours: 'Minimum notice (hours)',
   maxAdvanceDays: 'Booking window (days)',
-  cancellationCutoffHours: 'Cancellation cutoff (hours)',
+  cancellationCutoffHours: 'Free reschedule until (hours before)',
   maxActivePerPatient: 'Open appointments per patient',
-  bookingFeeEnabled: 'Booking fee on/off',
-  bookingFeeAmount: 'Booking fee (PHP)',
+  bookingFeeEnabled: 'Deposit on/off',
+  bookingFeeAmount: 'Deposit (PHP)',
   holdMinutes: 'Unpaid hold (minutes)',
+  graceMinutes: 'Grace period for late arrivals (minutes)',
 };
 
-// Public: the booking page shows the fee and the cancellation cutoff.
+// Public: the booking page shows the deposit, the reschedule window and the grace period.
 exports.getSettings = asyncHandler(async (req, res) => ok(res, await getSettings()));
 
 exports.updateSettings = asyncHandler(async (req, res) => {
@@ -96,7 +97,7 @@ exports.updateSettings = asyncHandler(async (req, res) => {
     }
     await audit({
       actor: req.user, action: 'clinic.settings.update', entity: 'Setting',
-      summary: `Booking rules saved (fee ${data.bookingFeeEnabled ? `PHP ${data.bookingFeeAmount}` : 'off'}, hold ${data.holdMinutes} min, cutoff ${data.cancellationCutoffHours} h)`,
+      summary: `Booking rules saved (fee ${data.bookingFeeEnabled ? `PHP ${data.bookingFeeAmount}` : 'off'}, hold ${data.holdMinutes} min, reschedule until ${data.cancellationCutoffHours} h, grace ${data.graceMinutes} min)`,
       transaction,
     });
   });

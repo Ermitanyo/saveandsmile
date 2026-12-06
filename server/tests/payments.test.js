@@ -35,14 +35,14 @@ test('current payment and fee status ignore failed / expired attempts', () => {
   assert.strictEqual(R.feeStatus([p(1, 'expired')]), 'none');
 });
 
-test('refund is due only for a paid fee on an early or clinic cancellation', () => {
+test('deposit is returned only when the clinic cancels or the payment came after the hold expired', () => {
   const paid = [{ id: 1, status: 'paid', createdAt: '2026-12-01T00:00:00Z' }];
-  const c = (over) => ({ status: 'cancelled', cancelledBy: 'patient', cancelledLate: false, ...over });
-  assert.strictEqual(R.refundDue({ appointment: c({}), payments: paid }), true);
-  assert.strictEqual(R.refundDue({ appointment: c({ cancelledLate: true }), payments: paid }), false);
-  assert.strictEqual(R.refundDue({ appointment: c({ cancelledLate: true, cancelledBy: 'clinic' }), payments: paid }), true);
+  const c = (over) => ({ status: 'cancelled', cancelledBy: 'patient', ...over });
+  assert.strictEqual(R.refundDue({ appointment: c({}), payments: paid }), false); // patient asked: deposit kept
+  assert.strictEqual(R.refundDue({ appointment: c({ cancelledBy: 'clinic' }), payments: paid }), true);
   assert.strictEqual(R.refundDue({ appointment: { status: 'no_show' }, payments: paid }), false);
-  assert.strictEqual(R.refundDue({ appointment: c({}), payments: [] }), false);
+  assert.strictEqual(R.refundDue({ appointment: { status: 'rescheduled' }, payments: paid }), false); // deposit moves along
+  assert.strictEqual(R.refundDue({ appointment: c({ cancelledBy: 'clinic' }), payments: [] }), false);
   assert.strictEqual(R.refundDue({ appointment: { status: 'expired' }, payments: paid }), true); // paid too late
 });
 
@@ -65,4 +65,15 @@ test('amount check', () => {
   assert.strictEqual(R.amountMatches({ expectedPesos: '200.00', paidPesos: 200 }), true);
   assert.strictEqual(R.amountMatches({ expectedPesos: 200, paidPesos: 199.99 }), false);
   assert.strictEqual(R.amountMatches({ expectedPesos: 200, paidPesos: null }), false);
+});
+
+test('waiver reasons: a category is required, "other" needs a note, courtesy once a year', () => {
+  const now = new Date('2026-12-06T10:00:00+08:00');
+  assert.strictEqual(R.checkWaiver({ category: 'medical', now }).ok, true);
+  assert.strictEqual(R.checkWaiver({ category: 'because', now }).ok, false);
+  assert.strictEqual(R.checkWaiver({ category: 'other', note: '  ', now }).ok, false);
+  assert.strictEqual(R.checkWaiver({ category: 'other', note: 'Flooded road', now }).ok, true);
+  assert.strictEqual(R.checkWaiver({ category: 'courtesy', lastCourtesyAt: '2026-06-01T00:00:00Z', now }).ok, false);
+  assert.strictEqual(R.checkWaiver({ category: 'courtesy', lastCourtesyAt: '2025-11-01T00:00:00Z', now }).ok, true);
+  assert.strictEqual(R.checkWaiver({ category: 'courtesy', lastCourtesyAt: null, now }).ok, true);
 });
