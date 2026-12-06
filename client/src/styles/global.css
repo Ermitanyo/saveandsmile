@@ -560,11 +560,10 @@ fieldset.readonly-form:disabled input[type=checkbox], fieldset.readonly-form:dis
 .cal-event .ev-time { font-weight: 700; }
 .cal-event .ev-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-event .ev-meta { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal-event .ev-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal-event .ev-service { font-weight: 700; color: var(--brand-strong); }
-.cal-event .ev-status { font-weight: 600; color: var(--muted); }
+.cal-event .ev-service { font-weight: 700; color: var(--brand-strong); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
+.cal-event .ev-time { font-weight: 700; }
 .cal-event.st-cancelled { text-decoration: none; }
-.cal-event.st-cancelled .ev-line, .cal-event.st-cancelled .ev-name { text-decoration: line-through; }
+.cal-event.st-cancelled .ev-service, .cal-event.st-cancelled .ev-name { text-decoration: line-through; }
 .cal-legend i.lg-st.arrived { background: var(--info-bg); border: 1px solid var(--info); }
 .cal-legend i.lg-st.completed { background: var(--success-bg); border: 1px solid var(--success); }
 .cal-legend i.lg-st.no_show { background: var(--danger-bg); border: 1px solid var(--danger); }
@@ -625,3 +624,10 @@ fieldset.readonly-form:disabled select:has(option[value=""]:checked) { color: tr
 .rv-alert { background: var(--danger-bg); color: var(--danger); border-radius: 10px; padding: 10px 14px; font-size: 0.9rem; }
 .rv-alert strong { margin-right: 6px; }
 @media (max-width: 720px) { .rv-item.wide { grid-column: auto; } .patient-stats { width: 100%; } .patient-stats > div { flex: 1; min-width: 0; } }
+
+/* Month view chips: service on top, time and patient underneath */
+.mg-ev { display: flex; flex-direction: column; white-space: normal; line-height: 1.25; padding: 2px 5px; }
+.mg-ev-service { font-weight: 700; color: var(--brand-strong); overflow-wrap: anywhere; }
+.mg-ev-who { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-ev.st-cancelled { text-decoration: none; }
+.mg-ev.st-cancelled span { text-decoration: line-through; }

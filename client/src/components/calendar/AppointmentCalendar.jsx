@@ -9,7 +9,7 @@ import { Alert, Modal, Spinner } from '../ui.jsx';
 import MonthGrid from './MonthGrid.jsx';
 import AppointmentRow from '../AppointmentRow.jsx';
 
-const PX_PER_MIN = 1.2; // 30 minutes = 36 px
+const PX_PER_MIN = 1.8; // 30 minutes = 54 px: room for the service and the patient
 // Unpaid bookings that ran out of time: hidden unless "Show expired" is ticked.
 // Everything else (confirmed, arrived, completed, cancelled, no-show...) is shown, coloured by status.
 const HIDDEN = ['expired'];
@@ -103,13 +103,14 @@ export default function AppointmentCalendar({
   const event = (a, style) => (
     <button key={a.id} type="button" className={`cal-event st-${a.status}`} style={{ ...style, borderLeftColor: doctorColor(doctors, a.doctorId) }}
       onClick={(e) => { e.stopPropagation(); setOpenId(a.id); }} title={`${fmtTime(a.startTime)} ${a.patientName} · ${a.service?.name} · ${a.doctorName} · ${STATUS_LABELS[a.status]}`}>
-      {/* Line 1: time and service. Line 2: patient (and status when it is not simply confirmed). */}
-      <span className="ev-line"><span className="ev-time">{fmtTime(a.startTime)}</span> <span className="ev-service">{a.service?.name}</span></span>
-      <span className="ev-name">
-        {a.isEmergency ? '⚠ ' : ''}{a.patientName}
-        {a.status !== 'confirmed' && <span className="ev-status"> · {STATUS_LABELS[a.status]}</span>}
+      {/* Service first (up to 2 lines), then time and patient, then status and doctor if there is room. */}
+      <span className="ev-service">{a.isEmergency ? '⚠ ' : ''}{a.service?.name}</span>
+      <span className="ev-name"><span className="ev-time">{fmtTime(a.startTime)}</span> · {a.patientName}</span>
+      <span className="ev-meta">
+        {a.status !== 'confirmed' ? STATUS_LABELS[a.status] : ''}
+        {a.status !== 'confirmed' && view !== 'day' ? ' · ' : ''}
+        {view !== 'day' ? a.doctorName : ''}
       </span>
-      {view !== 'day' && <span className="ev-meta">{a.doctorName}</span>}
     </button>
   );
 
@@ -217,7 +218,8 @@ export default function AppointmentCalendar({
                 {items.slice(0, 3).map((a) => (
                   <button key={a.id} type="button" className={`mg-ev st-${a.status}`} style={{ borderLeftColor: doctorColor(doctors, a.doctorId) }} onClick={() => setOpenId(a.id)}
                     title={`${fmtTime(a.startTime)} ${a.service?.name} · ${a.patientName} · ${STATUS_LABELS[a.status]}`}>
-                    {fmtTime(a.startTime)} {a.service?.name} · {a.patientName}
+                    <span className="mg-ev-service">{a.service?.name}</span>
+                    <span className="mg-ev-who">{fmtTime(a.startTime)} · {a.patientName}{a.status !== 'confirmed' ? ` · ${STATUS_LABELS[a.status]}` : ''}</span>
                   </button>
                 ))}
                 {items.length > 3 && (
