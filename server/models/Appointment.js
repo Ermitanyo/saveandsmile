@@ -43,6 +43,8 @@ const Appointment = sequelize.define(
     patientRescheduleCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     // Unpaid online holds expire at this moment (null = no hold).
     holdExpiresAt: { type: DataTypes.DATE, allowNull: true },
+    // When the "your appointment is tomorrow" email was sent (so it is sent only once)
+    reminderSentAt: { type: DataTypes.DATE, allowNull: true },
   },
   {
     tableName: 'Appointments',

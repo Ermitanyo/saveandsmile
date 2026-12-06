@@ -63,37 +63,6 @@ exports.create = asyncHandler(async (req, res) => {
   return created(res, record, 'Patient registered');
 });
 
-// POST /api/patients/self-register  (public: the QR code / link at the front desk)
-// Like a Google Form: the patient (or a parent, for a child) fills in the patient information
-// form on their phone before the visit. It creates a patient record only, not a login account.
-exports.selfRegister = asyncHandler(async (req, res) => {
-  // Hidden "website" field: people never see it, simple spam bots fill it in. Pretend it worked.
-  if (req.body && req.body.website) return created(res, { ok: true }, 'Thank you! Your form was sent.');
-
-  const data = parseRecordBody(req.body, { partial: false });
-  delete data.dependentAdult; // only staff decide that
-  if (req.body.privacyConsent === true) data.privacyConsent = true;
-  const errors = {};
-  if (!data.birthDate) errors.birthDate = 'Enter the birth date';
-  if (data.privacyConsent !== true) errors.privacyConsent = 'Please agree to the privacy notice so the clinic can keep your record';
-  const minor = data.birthDate && isMinor(data.birthDate, manilaDate(new Date()));
-  if (minor) {
-    if (!data.guardianName) errors.guardianName = "Enter the parent's or guardian's name";
-    if (!data.guardianPhone) errors.guardianPhone = "Enter the parent's or guardian's mobile number";
-  } else if (!data.phone) {
-    errors.phone = 'Enter your mobile number';
-  }
-  if (Object.keys(errors).length) throw new AppError(400, 'Please correct the highlighted fields and try again.', 'VALIDATION_ERROR', errors);
-
-  data.privacyConsentAt = new Date();
-  await sequelize.transaction(async (transaction) => {
-    const r = await PatientRecord.create({ ...data, createdById: null }, { transaction });
-    await audit({ actor: null, action: 'patient.self_register', entity: 'PatientRecord', entityId: r.id, summary: 'Patient filled in the sign-up form (QR)', transaction });
-  });
-  // Nothing from the record is sent back: this endpoint is public.
-  return created(res, { ok: true }, 'Thank you! Your form was sent. Please tell the front desk your name when you arrive.');
-});
-
 exports.getOne = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, 'patient ID');
   const record = await PatientRecord.findByPk(id, { include: [{ model: User, as: 'account', attributes: ['id', 'email', 'isActive'] }] });

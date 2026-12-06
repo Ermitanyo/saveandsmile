@@ -1,7 +1,10 @@
 const { manilaDate, manilaTime } = require('../utils/time');
 const { allowedNextStatuses, RESCHEDULABLE } = require('./statusRules');
 const { isClinicRole } = require('./permissions');
+const config = require('../config');
 const { feeStatus, currentPayment, refundDue, isHoldExpired } = require('./paymentRules');
+const { guardianPresenceRequired } = require('./ageRules');
+const { makeCheckinCode } = require('./checkinCode');
 
 // Turns an Appointment (with patient, doctor and service loaded) into the JSON the frontend uses.
 // Adds clinic-local date/time strings and the actions this viewer is allowed to take,
@@ -35,6 +38,14 @@ function serializeAppointment(appointment, viewer, settings, now = new Date()) {
     holdExpiresAt: a.holdExpiresAt,
     refundDue: refundDue({ appointment: a, payments }),
   };
+  // Clinic: is a parent/guardian needed at check-in? (minor patient, not yet marked present)
+  if (clinic && a.patient) {
+    out.needsGuardian = guardianPresenceRequired({ birthDate: a.patient.birthDate, today: manilaDate(now) }) && !a.guardianPresent;
+  }
+  // Patient: the QR code to show at the front desk, for confirmed visits.
+  if (!clinic && ['confirmed', 'rescheduled'].includes(a.status) && config.jwt.secret) {
+    out.checkinCode = makeCheckinCode(a.id, config.jwt.secret);
+  }
   if (!clinic) delete out.payments;
   delete out.doctor; // only the display name is needed
   if (!clinic) delete out.staffNotes; // front-desk notes are hidden from patients

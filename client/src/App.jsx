@@ -19,7 +19,11 @@ import Services from './pages/admin/Services.jsx';
 import ClinicHours from './pages/admin/ClinicHours.jsx';
 import Accounts from './pages/admin/Accounts.jsx';
 import MySchedule from './pages/doctor/MySchedule.jsx';
-import PatientForm from './pages/PatientForm.jsx';
+import ForgotPassword from './pages/ForgotPassword.jsx';
+import ResetPassword from './pages/ResetPassword.jsx';
+import AuthCallback from './pages/AuthCallback.jsx';
+import CompletePatientForm from './pages/patient/CompletePatientForm.jsx';
+import ScanCheckin from './pages/staff/ScanCheckin.jsx';
 import SignupQr from './pages/staff/SignupQr.jsx';
 import PaymentResult from './pages/patient/PaymentResult.jsx';
 import Payments from './pages/admin/Payments.jsx';
@@ -46,7 +50,10 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/patient-form" element={<PatientForm />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/auth/callback" element={<AuthCallback />} />
+          <Route path="/complete-profile" element={patientOnly(<CompletePatientForm />)} />
 
           <Route path="/book" element={patientOnly(<BookAppointment />)} />
           <Route path="/dashboard" element={patientOnly(<PatientDashboard />)} />
@@ -59,6 +66,7 @@ export default function App() {
           <Route path="/staff" element={clinicOnly(<StaffDashboard />)} />
           <Route path="/staff/appointments" element={clinicOnly(<Appointments />)} />
           <Route path="/staff/patients" element={clinicOnly(<Patients />)} />
+          <Route path="/staff/check-in" element={withPerm('appointments.manage', <ScanCheckin />)} />
           <Route path="/staff/patients/qr" element={clinicOnly(<SignupQr />)} />
           <Route path="/staff/patients/:id" element={clinicOnly(<PatientDetail />)} />
 

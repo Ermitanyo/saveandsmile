@@ -12,18 +12,21 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
   const isStaff = user.role !== 'patient';
   const [dialog, setDialog] = useState(null); // { status } | 'reschedule'
   const [reason, setReason] = useState('');
+  const [guardianPresent, setGuardianPresent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [slot, setSlot] = useState({ date: '', startTime: '' });
 
   const allowed = appointment.allowedStatuses || [];
-  const close = () => { setDialog(null); setReason(''); setError(''); setSlot({ date: '', startTime: '' }); };
+  const close = () => { setDialog(null); setReason(''); setGuardianPresent(false); setError(''); setSlot({ date: '', startTime: '' }); };
 
   const changeStatus = async (status, why) => {
     setBusy(true);
     setError('');
     try {
-      await api.patch(`/appointments/${appointment.id}/status`, { status, reason: why || undefined });
+      await api.patch(`/appointments/${appointment.id}/status`, {
+        status, reason: why || undefined, guardianPresent: status === 'arrived' && guardianPresent ? true : undefined,
+      });
       notify?.('Appointment updated');
       close();
       onChanged();
@@ -97,6 +100,13 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
           onCancel={close}
           onConfirm={() => changeStatus(dialog.status, reason)}
         >
+          {dialog.status === 'arrived' && appointment.needsGuardian && (
+            <label className="check">
+              <input type="checkbox" checked={guardianPresent} onChange={(e) => setGuardianPresent(e.target.checked)} />
+              {appointment.patientName} is a minor: a parent or guardian is here with them
+              {appointment.patient?.guardianName ? ` (${appointment.patient.guardianName})` : ''}.
+            </label>
+          )}
           {dialog.status === 'cancelled' && (
             <Field id={`reason-${appointment.id}`} label="Reason (optional)">
               <input id={`reason-${appointment.id}`} type="text" maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)} />

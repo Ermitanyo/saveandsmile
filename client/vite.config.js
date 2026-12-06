@@ -9,9 +9,14 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 // (the browser warns once: click "Advanced" > "Proceed"). Xendit only sends patients back to
 // https addresses, so this mode lets the payment page return to /payment/success by itself.
 export default defineConfig(({ mode }) => ({
+  // Read the project's single .env (one folder up). Only variables starting with VITE_ reach the
+  // browser, so secrets (DB password, Supabase SECRET key, Xendit key) never do.
+  envDir: '..',
   plugins: [react(), ...(mode === 'https' ? [basicSsl()] : [])],
   server: {
     port: 5173,
+    // In https mode, also listen on the Wi-Fi address so a phone can open the app (camera scanning).
+    host: mode === 'https' ? true : undefined,
     proxy: { '/api': { target: 'http://localhost:5000', changeOrigin: false } },
   },
 }));

@@ -6,6 +6,7 @@ router.use(authenticate);
 
 router.post('/', appointments.create);
 router.get('/', appointments.list);
+router.post('/check-in', requirePermission('appointments.manage'), appointments.checkInLookup);
 router.get('/:id', appointments.getOne);
 router.patch('/:id/status', appointments.changeStatus);
 router.patch('/:id/reschedule', requirePermission('appointments.manage'), appointments.reschedule);

@@ -16,11 +16,25 @@ module.exports = {
     ssl: process.env.DB_SSL === 'true',
     sslCa: process.env.DB_SSL_CA || null,
   },
+  // Logins are handled by Supabase Auth. The browser signs in with Supabase and sends its access
+  // token to this API, which checks it with the project's PUBLIC signing key (no secret needed).
+  // The secret key is only used by the server to create staff/doctor/demo accounts.
+  supabase: {
+    url: (process.env.SUPABASE_URL || '').replace(/\/$/, ''),
+    secretKey: process.env.SUPABASE_SECRET_KEY || '',
+  },
+  // Our own secret, used to sign the check-in QR codes (at least 32 random characters).
   jwt: {
     secret: process.env.JWT_SECRET,
-    expiresIn: process.env.JWT_EXPIRES_IN || '8h',
-    cookieName: 'ss_token',
-    cookieMaxAgeMs: 8 * 60 * 60 * 1000,
+  },
+  // Public address of the web app (links in emails, Xendit "back to the app" links).
+  appUrl: (process.env.APP_PUBLIC_URL || process.env.CLIENT_ORIGIN || 'http://localhost:5173').replace(/\/$/, ''),
+  // Appointment emails through Resend (https://resend.com). Leave RESEND_API_KEY empty to turn
+  // emails off: the in-app notifications still work. EMAIL_FROM must use a domain verified in Resend.
+  email: {
+    resendKey: process.env.RESEND_API_KEY || '',
+    from: process.env.EMAIL_FROM || '',
+    replyTo: process.env.EMAIL_REPLY_TO || '',
   },
   // Clinic is in the Philippines: UTC+8 all year (no daylight saving time).
   clinic: {
@@ -38,8 +52,5 @@ module.exports = {
     channels: (process.env.XENDIT_CHANNELS || '').split(',').map((m) => m.trim()).filter(Boolean),
     // Where Xendit sends the patient back after paying (the React app's public address, https only)
     publicUrl: (process.env.APP_PUBLIC_URL || process.env.CLIENT_ORIGIN || 'http://localhost:5173').replace(/\/$/, ''),
-  },
-  rateLimit: {
-    authMax: Number(process.env.AUTH_RATE_LIMIT_MAX) || 30, // per 15 minutes per IP
   },
 };

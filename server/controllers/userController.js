@@ -1,4 +1,3 @@
-const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const { sequelize, User, PatientRecord, DoctorProfile } = require('../models');
 const AppError = require('../utils/AppError');
@@ -8,6 +7,7 @@ const { Validator, parseId } = require('../utils/validate');
 const { parseProfile } = require('../utils/profileFields');
 const { audit } = require('../services/auditService');
 const { sessionInfo } = require('./authController');
+const { createConfirmedLogin, deleteLogin } = require('../services/supabaseAuth');
 
 // ---- Current user -----------------------------------------------------------------
 
@@ -71,17 +71,25 @@ exports.createAccount = asyncHandler(async (req, res) => {
   if (await User.findOne({ where: { email: data.email } })) {
     throw new AppError(409, 'An account with this email address already exists. Try signing in instead.', 'EMAIL_TAKEN', { email: 'This email is already registered' });
   }
-  const passwordHash = await bcrypt.hash(data.password, 10);
-  const user = await sequelize.transaction(async (transaction) => {
-    const u = await User.create({ name: data.name, email: data.email, phone: data.phone, passwordHash, role: data.role }, { transaction });
-    if (data.role === 'doctor') {
-      await DoctorProfile.create({
-        userId: u.id, displayName: data.displayName || `Dr. ${data.name}`, licenseNo: data.licenseNo || null, isLeadDoctor: false,
-      }, { transaction });
-    }
-    await audit({ actor: req.user, action: 'account.create', entity: 'User', entityId: u.id, summary: `Created ${data.role} account`, transaction });
-    return u;
-  });
+  // 1. The login (email + password) is created in Supabase Auth, already confirmed.
+  const authUserId = await createConfirmedLogin({ email: data.email, password: data.password, name: data.name });
+  // 2. The clinic account with its role. If this fails, the Supabase login is removed again.
+  let user;
+  try {
+    user = await sequelize.transaction(async (transaction) => {
+      const u = await User.create({ name: data.name, email: data.email, phone: data.phone, authUserId, role: data.role }, { transaction });
+      if (data.role === 'doctor') {
+        await DoctorProfile.create({
+          userId: u.id, displayName: data.displayName || `Dr. ${data.name}`, licenseNo: data.licenseNo || null, isLeadDoctor: false,
+        }, { transaction });
+      }
+      await audit({ actor: req.user, action: 'account.create', entity: 'User', entityId: u.id, summary: `Created ${data.role} account`, transaction });
+      return u;
+    });
+  } catch (err) {
+    await deleteLogin(authUserId);
+    throw err;
+  }
   const full = await User.findByPk(user.id, { include: [{ model: DoctorProfile, as: 'doctorProfile' }] });
   return created(res, shapeAccount(full), `${data.role === 'doctor' ? 'Doctor' : 'Staff'} account created`);
 });

@@ -28,7 +28,6 @@ export default function Navbar() {
         </button>
         <nav id="main-nav" className={`nav-links${open ? ' open' : ''}`} aria-label="Main navigation">
           {link('/', 'Home', true)}
-          {link('/patient-form', 'Patient form')}
           {link('/login', 'Sign in')}
           <Link className="nav-cta" to="/register">Book a visit</Link>
         </nav>

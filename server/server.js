@@ -2,6 +2,8 @@ const config = require('./config');
 const app = require('./app');
 const { sequelize } = require('./models');
 const { expireHolds } = require('./services/paymentService');
+const { sendDueReminders } = require('./services/reminderService');
+const { emailConfigured } = require('./services/emailService');
 
 async function start() {
   const missing = [];
@@ -9,6 +11,7 @@ async function start() {
   if (!config.db.user) missing.push('DB_USER');
   if (!config.db.password) missing.push('DB_PASSWORD');
   if (!config.jwt.secret || config.jwt.secret.length < 32) missing.push('JWT_SECRET (at least 32 characters)');
+  if (!config.supabase.url) missing.push('SUPABASE_URL (Supabase Dashboard > Project Settings > API)');
   if (missing.length) {
     console.error(`Missing or invalid settings in .env: ${missing.join(', ')}`);
     process.exit(1);
@@ -35,6 +38,15 @@ async function start() {
   console.log(config.xendit.secretKey
     ? `Online payments: Xendit ${config.xendit.secretKey.includes('production') ? 'LIVE' : 'test'} mode.`
     : 'Online payments: off (no XENDIT_SECRET_KEY). Staff can still record payments.');
+
+  console.log(emailConfigured()
+    ? `Appointment emails: on (Resend, from ${config.email.from}).`
+    : 'Appointment emails: off (no RESEND_API_KEY / EMAIL_FROM). In-app notifications still work.');
+
+  // Every 10 minutes: "your appointment is tomorrow" reminders.
+  setInterval(() => {
+    sendDueReminders().catch((err) => console.warn('[reminders] skipped:', err.message));
+  }, 10 * 60 * 1000);
 
   // Every minute: release unpaid online bookings whose 30-minute hold is over.
   setInterval(() => {

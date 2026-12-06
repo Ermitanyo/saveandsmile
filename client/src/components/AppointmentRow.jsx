@@ -2,6 +2,7 @@ import { fmtDate, fmtTime } from '../lib/format.js';
 import { StatusBadge } from './ui.jsx';
 import AppointmentActions from './AppointmentActions.jsx';
 import FeeActions, { FeeChip } from './FeeActions.jsx';
+import CheckinQr from './CheckinQr.jsx';
 
 // Calendar-style date: "DEC / 6 / Sun".
 export const DateTile = ({ date }) => (
@@ -33,6 +34,7 @@ export default function AppointmentRow({ appointment: a, showPatient = false, on
       </div>
       <div className="appt-side">
         <StatusBadge status={a.status} />
+        <CheckinQr appointment={a} />
         <AppointmentActions appointment={a} onChanged={onChanged} notify={notify} />
         <FeeActions appointment={a} onChanged={onChanged} notify={notify} />
       </div>

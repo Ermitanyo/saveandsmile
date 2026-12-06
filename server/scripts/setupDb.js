@@ -5,10 +5,13 @@
 //   npm run db:reset   -> DROP EVERYTHING in the database, then db:setup + demo (development only!)
 //
 // Tables come from the Sequelize models (sequelize.sync). sync() creates MISSING tables but never
-// changes existing ones, so after a model change to an existing table, rebuild with db:reset
-// (only while there is no real data) or write an ALTER TABLE by hand.
-const bcrypt = require('bcryptjs');
+// changes existing ones, so new columns on existing tables are added by upgradeColumns() below
+// (safe to run again; it never deletes data).
+//
+// Logins live in Supabase Auth. Demo accounts get a Supabase login too, which needs
+// SUPABASE_URL and SUPABASE_SECRET_KEY in .env (without them the demo people exist but cannot sign in).
 const config = require('../config');
+const { createConfirmedLogin, adminConfigured } = require('../services/supabaseAuth');
 const {
   sequelize, User, DoctorProfile, DoctorSchedule, PatientRecord, Guardianship, Service, ClinicSchedule, Appointment,
 } = require('../models');
@@ -68,6 +71,29 @@ async function enableRowLevelSecurity() {
   console.log(`  - row level security enabled on ${tables.length} tables (blocks Supabase public API access)`);
 }
 
+// Columns added after the first version. Each runs only if the column is missing.
+const UPGRADES = [
+  { table: 'Users', column: 'authUserId', sql: 'ALTER TABLE "Users" ADD COLUMN "authUserId" UUID UNIQUE' },
+  { table: 'Appointments', column: 'reminderSentAt', sql: 'ALTER TABLE "Appointments" ADD COLUMN "reminderSentAt" TIMESTAMP WITH TIME ZONE' },
+];
+
+async function upgradeColumns() {
+  const qi = sequelize.getQueryInterface();
+  for (const u of UPGRADES) {
+    const columns = await qi.describeTable(u.table);
+    if (!columns[u.column]) {
+      await sequelize.query(u.sql);
+      console.log(`  - added column ${u.table}.${u.column}`);
+    }
+  }
+  // Passwords moved to Supabase Auth: the old password column must allow empty values.
+  const users = await qi.describeTable('Users');
+  if (users.passwordHash && users.passwordHash.allowNull === false) {
+    await sequelize.query('ALTER TABLE "Users" ALTER COLUMN "passwordHash" DROP NOT NULL');
+    console.log('  - Users.passwordHash is now optional (logins are in Supabase Auth)');
+  }
+}
+
 async function seedDefaults() {
   if ((await ClinicSchedule.count()) === 0) {
     // Based on the clinic's printed form: "Open daily 9am to 8pm". Change in Clinic Settings.
@@ -83,11 +109,16 @@ async function seedDefaults() {
   }
 }
 
+// A demo account: the clinic row plus a confirmed Supabase login with the demo password.
 async function ensureAccount({ name, email, password, role, phone }) {
-  const existing = await User.findOne({ where: { email } });
-  if (existing) return existing;
-  const passwordHash = await bcrypt.hash(password, 10);
-  return User.create({ name, email, passwordHash, role, phone });
+  let user = await User.findOne({ where: { email } });
+  if (!user) user = await User.create({ name, email, role, phone });
+  if (!user.authUserId && adminConfigured()) {
+    const authUserId = await createConfirmedLogin({ email, password, name, reuseExisting: true });
+    await user.update({ authUserId });
+    console.log(`  - Supabase login ready for ${email}`);
+  }
+  return user;
 }
 
 async function ensureDoctor({ name, email, displayName, isLeadDoctor, licenseNo, week }) {
@@ -207,11 +238,15 @@ async function main() {
   }
 
   await sequelize.sync(); // creates any missing tables; never touches existing data
+  await upgradeColumns();
   console.log('Tables are ready.');
   await addNoOverlapConstraint();
   await enableRowLevelSecurity();
   await seedDefaults();
-  if (DEMO) await seedDemo();
+  if (DEMO) {
+    if (!adminConfigured()) console.warn('  ! SUPABASE_SECRET_KEY is not set: demo accounts get no Supabase login (they cannot sign in).');
+    await seedDemo();
+  }
 
   console.log('Done.');
   await sequelize.close();

@@ -3,7 +3,6 @@ const fs = require('fs');
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
-const cookieParser = require('cookie-parser');
 const config = require('./config');
 const routes = require('./routes');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
@@ -16,12 +15,11 @@ app.disable('x-powered-by');
 // see each visitor's real IP address (otherwise everyone would share one limit).
 if (config.nodeEnv === 'production') app.set('trust proxy', 1);
 app.use(helmet());
-// Only the React app's address may call the API with cookies.
-app.use(cors({ origin: config.clientOrigin, credentials: true }));
+// Only the React app's address may call the API from a browser (the login token is sent in a header).
+app.use(cors({ origin: config.clientOrigin }));
 // Xendit webhook. No login: the secret x-callback-token header proves it came from Xendit.
 app.post('/api/payments/webhook', express.json({ limit: '1mb' }), paymentController.webhook);
 app.use(express.json({ limit: '100kb' }));
-app.use(cookieParser());
 
 app.use('/api', routes);
 app.use('/api', notFound); // unknown /api/... URL -> JSON 404

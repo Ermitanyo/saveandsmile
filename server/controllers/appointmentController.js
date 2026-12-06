@@ -19,6 +19,8 @@ const { canBookFor } = require('../services/ageRules');
 const xendit = require('../services/xenditClient');
 const { onlineFeeRequired, holdUntil } = require('../services/paymentRules');
 const { startCheckout } = require('../services/paymentService');
+const { readCheckinCode } = require('../services/checkinCode');
+const config = require('../config');
 
 // One fixed number used as a PostgreSQL advisory-lock key. While a booking transaction holds it,
 // other booking transactions wait, so two people can never be checked against the same "free" slot.
@@ -189,6 +191,17 @@ exports.list = asyncHandler(async (req, res) => {
   return ok(res, rows.map((r) => serializeAppointment(r, req.user, settings)));
 });
 
+// POST /api/appointments/check-in  { code }  (clinic: the scanned QR code from the patient's phone)
+// Finds the appointment; the front desk then presses "Check in" (the usual status rules apply).
+exports.checkInLookup = asyncHandler(async (req, res) => {
+  const id = readCheckinCode(req.body && req.body.code, config.jwt.secret);
+  if (!id) throw new AppError(400, 'This is not a valid Save & Smile check-in code.', 'INVALID_CODE');
+  const appointment = await Appointment.findByPk(id, { include: appointmentIncludes(models) });
+  if (!appointment) throw new AppError(404, 'We could not find the appointment for this code.', 'NOT_FOUND');
+  await audit({ actor: req.user, action: 'appointment.checkin_scan', entity: 'Appointment', entityId: id, summary: 'Check-in QR scanned' });
+  return ok(res, await present(appointment, req.user));
+});
+
 exports.getOne = asyncHandler(async (req, res) => {
   const appointment = await loadAppointment(req);
   return ok(res, await present(appointment, req.user));
@@ -202,6 +215,9 @@ exports.changeStatus = asyncHandler(async (req, res) => {
   const data = v.done();
 
   const appointment = await loadAppointment(req);
+  // Check-in of a minor: the front desk confirms the parent or guardian is with them.
+  const guardianNow = data.status === 'arrived' && isClinicRole(req.user) && req.body.guardianPresent === true && !appointment.guardianPresent;
+  if (guardianNow) appointment.guardianPresent = true;
   const settings = await getSettings();
   const result = checkTransition({ appointment, to: data.status, role: req.user.role, settings, now: new Date() });
   if (!result.ok) throw new AppError(result.status, result.message, result.code);
@@ -210,6 +226,7 @@ exports.changeStatus = asyncHandler(async (req, res) => {
   const changes = { status: data.status };
   // Record when each step of the visit happened.
   if (data.status === 'arrived') changes.arrivedAt = new Date();
+  if (guardianNow) { changes.guardianPresent = true; changes.guardianPresentAt = new Date(); }
   if (data.status === 'in_progress') changes.startedAt = new Date();
   if (data.status === 'completed') changes.completedAt = new Date();
   if (data.status === 'cancelled') {

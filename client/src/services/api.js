@@ -1,3 +1,5 @@
+import { supabase } from '../lib/supabase.js';
+
 // Used only when the server sends no message of its own (for example, the API server is down
 // and the development proxy answers with an empty 502/504).
 function fallbackMessage(status) {
@@ -15,15 +17,23 @@ function fallbackMessage(status) {
   return 'Something went wrong. Please try again. If it keeps happening, contact the clinic.';
 }
 
-// Small wrapper around fetch for talking to the Express API.
-// Cookies (the login token) are sent automatically because the app and API share one origin.
+// The Supabase access token of the signed-in person (supabase-js renews it automatically).
+async function authHeader() {
+  if (!supabase) return {};
+  const { data } = await supabase.auth.getSession();
+  const token = data.session && data.session.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+// Small wrapper around fetch for talking to the Express API. The login token goes in the
+// Authorization header; the API checks it with Supabase's public key.
 async function request(method, url, body) {
   let res;
   try {
+    const headers = { ...(await authHeader()), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) };
     res = await fetch(`/api${url}`, {
       method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      credentials: 'same-origin',
+      headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (e) {

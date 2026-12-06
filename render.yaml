@@ -31,12 +31,24 @@ services:
         value: config/certs/supabase-ca.crt
       - key: JWT_SECRET
         generateValue: true
-      - key: JWT_EXPIRES_IN
-        value: 8h
       - key: CLIENT_ORIGIN
         sync: false
-      - key: AUTH_RATE_LIMIT_MAX
-        value: "30"
+      # Supabase Auth. The VITE_ values are read while building the web app (they are public).
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      # Appointment emails (Resend)
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_REPLY_TO
+        sync: false
       # Online payments (Xendit). Fill the secrets in the Render dashboard, never in this file.
       - key: XENDIT_SECRET_KEY
         sync: false

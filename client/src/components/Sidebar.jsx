@@ -96,6 +96,7 @@ export default function Sidebar() {
               {item('/staff', 'dashboard', 'Dashboard', { end: true })}
               {item('/staff/appointments', 'calendar', 'Appointments')}
               {item('/staff/patients', 'users', 'Patients')}
+              {can('appointments.manage') && item('/staff/check-in', 'qr', 'Scan check-in')}
               {can('schedule.own') && item('/doctor/schedule', 'clock', 'My schedule')}
             </>
           )}
