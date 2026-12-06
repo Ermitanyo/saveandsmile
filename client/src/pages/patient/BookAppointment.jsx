@@ -180,7 +180,7 @@ function BookingRules({ settings: r }) {
       <h3>Booking rules</h3>
       <ul>
         {Boolean(r.bookingFeeEnabled) && (
-          <li>A <strong>{peso(r.bookingFeeAmount)} deposit</strong> is paid online now. It is <strong>deducted from your treatment bill</strong>. We hold the time for {r.holdMinutes} minutes while you pay.</li>
+          <li>A <strong>{peso(r.bookingFeeAmount)} deposit</strong> is paid online now. It is <strong>deducted from your treatment bill</strong>. After you press Book, your chosen time is reserved for you for <strong>{r.holdMinutes} minutes</strong> so nobody else can take it while you pay. If the deposit is not paid within that time, the reservation ends and the time becomes free again.</li>
         )}
         <li><strong>No cancellations.</strong> If plans change, you can <strong>reschedule for free</strong> in the app up to {r.cancellationCutoffHours} hours before the visit (at most 2 times), or within 1 hour after booking. Later than that, please call the clinic.</li>
         <li>Please arrive on time. We wait <strong>{r.graceMinutes} minutes</strong>; after that the visit may be recorded as missed{r.bookingFeeEnabled ? ' and the deposit is not returned' : ''}.</li>

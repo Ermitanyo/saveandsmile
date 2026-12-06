@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { api, qs } from '../../services/api.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useToast } from '../../hooks/useToast.js';
 import { fmtTime, todayManila } from '../../lib/format.js';
 import { Alert, Empty, Field, Spinner, Toast } from '../../components/ui.jsx';
+import PatientPicker from '../../components/PatientPicker.jsx';
 
 const EMPTY = { patient: null, serviceId: '', doctorId: '', startTime: '', notes: '', doctorAgreed: false, guardianPresent: false, isEmergency: false };
 
@@ -15,32 +15,6 @@ function isMinor(birthDate) {
   const [by, bm, bd] = birthDate.split('-').map(Number);
   const age = y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
   return age < 18;
-}
-
-// Find a patient by name or phone (new patients are registered on the Patients page first).
-function PatientSearch({ onPick }) {
-  const [search, setSearch] = useState('');
-  const [rows, setRows] = useState([]);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      api.get(`/patients${qs({ search })}`).then((res) => setRows(res.data.slice(0, 8))).catch(() => {});
-    }, 250);
-    return () => clearTimeout(t);
-  }, [search]);
-  return (
-    <div>
-      <Field id="wi-search" label="Find patient" hint="Search by name or phone.">
-        <input id="wi-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
-      </Field>
-      {rows.length === 0 && <p className="muted small">No matching patients.</p>}
-      {rows.map((p) => (
-        <button key={p.id} type="button" className="btn secondary small" style={{ margin: '0 6px 6px 0' }} onClick={() => onPick(p)}>
-          {p.fullName} {p.phone ? `· ${p.phone}` : ''}
-        </button>
-      ))}
-      <p className="muted small">New patient? <Link to="/staff/patients" state={{ register: true }}>Register them on the Patients page</Link>, then come back here.</p>
-    </div>
-  );
 }
 
 // Walk-in patients: find or register, pick service and doctor, see that doctor's free times today,
@@ -132,12 +106,7 @@ export default function WalkIn() {
 
       <section className="card stack">
         <h2>New walk-in{waitEntryId ? ' (from the wait list)' : ''}</h2>
-        {!form.patient ? <PatientSearch onPick={(p) => set({ patient: p })} /> : (
-          <div className="row between">
-            <div><strong>{form.patient.fullName}</strong> <span className="muted">{form.patient.phone}</span>{minor && <span className="chip minor">Minor</span>}</div>
-            <button type="button" className="btn secondary small" onClick={reset}>Change</button>
-          </div>
-        )}
+        <PatientPicker id="wi-search" value={form.patient} onChange={(p) => (p ? set({ patient: p }) : reset())} />
 
         {form.patient && (
           <>

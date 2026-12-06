@@ -22,6 +22,7 @@ export default function PatientDetail() {
   const [message, setMessage] = useState('');
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [toast, notify] = useToast();
   const { can } = useAuth();
 
@@ -42,7 +43,10 @@ export default function PatientDetail() {
     try {
       const res = await api.put(`/patients/${id}`, { ...formToIdentity(identity), profile: formToProfile(profile) });
       setData({ ...data, record: res.data });
+      setIdentity(identityToForm(res.data));
+      setProfile(profileToForm(res.data));
       setSaved(true);
+      setEditing(false);
     } catch (err) {
       setErrors(err.errors || {});
       setMessage(err.message);
@@ -53,6 +57,10 @@ export default function PatientDetail() {
 
   if (!data || !identity) return <main className="container page">{message ? <Alert>{message}</Alert> : <Spinner />}</main>;
   const { record } = data;
+  const startEdit = () => { setSaved(false); setMessage(''); setEditing(true); };
+  const cancelEdit = () => {
+    setIdentity(identityToForm(record)); setProfile(profileToForm(record)); setErrors({}); setMessage(''); setEditing(false);
+  };
 
   return (
     <main className="container page">
@@ -65,11 +73,29 @@ export default function PatientDetail() {
       </div>
 
       <form onSubmit={submit} noValidate>
-        <PatientIdentityFields value={identity} onChange={setIdentity} errors={errors} idPrefix="pd" />
-        <PatientInfoForm value={profile} onChange={setProfile} errors={errors} idPrefix="pd" />
-        <Alert>{message}</Alert>
+        <div className="row between record-toolbar">
+          <p className="muted small">{editing ? 'Editing: change what you need, then press Save.' : 'Patient record (read only). Press Edit to change it.'}</p>
+          {!editing ? (
+            <button type="button" className="btn secondary" onClick={startEdit}>Edit</button>
+          ) : (
+            <div className="row">
+              <button type="button" className="btn secondary" onClick={cancelEdit} disabled={busy}>Cancel</button>
+              <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+            </div>
+          )}
+        </div>
         {saved && <Alert type="success">Patient saved.</Alert>}
-        <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save patient'}</button>
+        <fieldset className="readonly-form" disabled={!editing}>
+          <PatientIdentityFields value={identity} onChange={setIdentity} errors={errors} idPrefix="pd" />
+          <PatientInfoForm value={profile} onChange={setProfile} errors={errors} idPrefix="pd" />
+        </fieldset>
+        <Alert>{message}</Alert>
+        {editing && (
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn secondary" onClick={cancelEdit} disabled={busy}>Cancel</button>
+            <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          </div>
+        )}
       </form>
 
       {data.strikes && (data.strikes.strikes > 0 || data.record.onlineBookingOverride) && (

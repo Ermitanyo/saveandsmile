@@ -13,6 +13,7 @@
     "db:setup": "node scripts/setupDb.js",
     "db:demo": "node scripts/setupDb.js --demo",
     "db:reset": "node scripts/setupDb.js --reset --demo",
+    "emails:auth": "node scripts/buildAuthEmails.js",
     "test": "node --test"
   },
   "dependencies": {

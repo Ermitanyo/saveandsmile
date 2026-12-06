@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, qs } from '../../services/api.js';
 import { useAsync } from '../../hooks/useAsync.js';
@@ -7,12 +7,12 @@ import { STATUS_LABELS, fmtDate, fmtTime, todayManila } from '../../lib/format.j
 import { Alert, Empty, Field, Modal, Spinner, Toast } from '../../components/ui.jsx';
 import AppointmentRow from '../../components/AppointmentRow.jsx';
 import SlotPicker from '../../components/SlotPicker.jsx';
+import PatientPicker from '../../components/PatientPicker.jsx';
+import AppointmentCalendar from '../../components/calendar/AppointmentCalendar.jsx';
 
 function NewBookingModal({ preset, onClose, onBooked }) {
   const services = useAsync(async () => (await api.get('/services')).data, []);
   const doctors = useAsync(async () => (await api.get('/doctors')).data, []);
-  const [search, setSearch] = useState(preset ? preset.fullName : '');
-  const [patients, setPatients] = useState([]);
   const [patient, setPatient] = useState(preset || null);
   const [serviceId, setServiceId] = useState('');
   const [doctorId, setDoctorId] = useState('');
@@ -20,14 +20,6 @@ function NewBookingModal({ preset, onClose, onBooked }) {
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (patient) return undefined;
-    const t = setTimeout(() => {
-      api.get(`/patients${qs({ search })}`).then((res) => setPatients(res.data.slice(0, 8))).catch(() => {});
-    }, 250);
-    return () => clearTimeout(t);
-  }, [search, patient]);
 
   const submit = async () => {
     setBusy(true);
@@ -47,24 +39,7 @@ function NewBookingModal({ preset, onClose, onBooked }) {
     <Modal title="New booking (phone call)" onClose={onClose} wide>
       <p className="muted small">Patient at the desk right now? Use <strong>Walk-ins</strong> instead. The deposit for phone bookings is paid at the desk.</p>
       <div className="stack">
-        {!patient ? (
-          <div>
-            <Field id="nb-search" label="Find patient" hint="Search by name or phone. New patient? Register them on the Patients page first.">
-              <input id="nb-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </Field>
-            {patients.length === 0 && <p className="muted small">No matching patients.</p>}
-            {patients.map((p) => (
-              <button key={p.id} type="button" className="btn secondary small" style={{ margin: '0 6px 6px 0' }} onClick={() => setPatient(p)}>
-                {p.fullName} {p.phone ? `· ${p.phone}` : ''}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="row between">
-            <div><strong>{patient.fullName}</strong> <span className="muted">{patient.phone}</span></div>
-            <button type="button" className="btn secondary small" onClick={() => setPatient(null)}>Change</button>
-          </div>
-        )}
+        <PatientPicker id="nb-search" value={patient} onChange={setPatient} />
 
         {patient && (
           <>
@@ -107,6 +82,10 @@ export default function Appointments() {
   const doctors = useAsync(async () => (await api.get('/doctors')).data, []);
   const [applied, setApplied] = useState(filters);
   const [showNew, setShowNew] = useState(Boolean(preset));
+  // Calendar board by default; the list keeps search and status filters. A dashboard link with a
+  // status filter (e.g. "pending") opens the list.
+  const [tab, setTab] = useState(location.state?.status ? 'list' : 'calendar');
+  const [calendarKey, setCalendarKey] = useState(0); // bumped after a new booking to reload the board
   const [toast, notify] = useToast();
 
   const { data, loading, error, reload } = useAsync(
@@ -122,7 +101,17 @@ export default function Appointments() {
   return (
     <main className="container page stack">
       <div className="page-header">
-        <div><h1>Appointments</h1><p>Review requests, confirm, reschedule and record outcomes.</p></div>
+        <div><h1>Appointments</h1><p>Review requests, confirm, reschedule and record outcomes. Click an appointment to act on it.</p></div>
+        <div className="seg" role="tablist" aria-label="View">
+          <button type="button" role="tab" aria-selected={tab === 'calendar'} aria-pressed={tab === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
+          <button type="button" role="tab" aria-selected={tab === 'list'} aria-pressed={tab === 'list'} onClick={() => setTab('list')}>List &amp; search</button>
+        </div>
+      </div>
+
+      {tab === 'calendar' && <AppointmentCalendar key={calendarKey} doctors={doctors.data} notify={notify} onNewBooking={() => setShowNew(true)} />}
+
+      {tab === 'list' && (<>
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
         <button type="button" className="btn" onClick={() => setShowNew(true)}>+ New booking</button>
       </div>
 
@@ -164,8 +153,9 @@ export default function Appointments() {
           ))}
         </section>
       )}
+      </>)}
 
-      {showNew && <NewBookingModal preset={preset} onClose={closeNew} onBooked={() => { closeNew(); notify('Appointment booked and confirmed'); reload(); }} />}
+      {showNew && <NewBookingModal preset={preset} onClose={closeNew} onBooked={() => { closeNew(); notify('Appointment booked and confirmed'); reload(); setCalendarKey((k) => k + 1); }} />}
       <Toast toast={toast} />
     </main>
   );

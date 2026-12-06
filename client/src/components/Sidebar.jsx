@@ -33,13 +33,15 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
   const [unread, setUnread] = useState(0);
+  const [pendingLeave, setPendingLeave] = useState(0); // lead doctor: leave requests to approve
   const [open, setOpen] = useState(false); // drawer on phones
 
   // Close the drawer after navigating; refresh the patient's unread-updates badge.
   useEffect(() => {
     setOpen(false);
     if (user.role === 'patient') api.get('/notifications').then((res) => setUnread(res.data.unread)).catch(() => {});
-  }, [user, location.pathname]);
+    if (can('leave.approve')) api.get('/leave?status=pending').then((res) => setPendingLeave(res.data.length)).catch(() => {});
+  }, [user, location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleLogout = async () => {
     await logout();
@@ -50,7 +52,7 @@ export default function Sidebar() {
     <NavLink to={to} end={end}
       className={({ isActive }) => `side-link${isActive || (activeFor && location.pathname.startsWith(activeFor)) ? ' active' : ''}`}>
       <Icon name={icon} /><span>{label}</span>
-      {badge > 0 && <span className="badge-dot" aria-label={`${badge} unread`}>{badge}</span>}
+      {badge > 0 && <span className="badge-dot" aria-label={`${badge} new`}>{badge}</span>}
     </NavLink>
   );
 
@@ -99,6 +101,7 @@ export default function Sidebar() {
               {can('appointments.manage') && item('/staff/walk-in', 'plus', 'Walk-ins')}
               {can('appointments.manage') && item('/staff/check-in', 'qr', 'Scan check-in')}
               {can('schedule.own') && item('/doctor/schedule', 'clock', 'My schedule')}
+              {can('leave.approve') && item('/staff/doctor-schedules', 'users', 'Doctor schedules', { badge: pendingLeave })}
             </>
           )}
           {showAdmin && (

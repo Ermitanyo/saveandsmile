@@ -29,12 +29,28 @@ const shapeListItem = (r) => ({
   selfRegistered: !r.createdById && !r.userId, createdAt: r.createdAt,
 });
 
+// GET /api/patients?search=&account=yes|no&age=minor|adult&source=self|clinic&page=1&pageSize=20
+// -> { items, total, page, pageSize }
 exports.list = asyncHandler(async (req, res) => {
   const where = {};
+  const and = [];
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
-  if (search) where[Op.or] = [{ fullName: likeOf(search) }, { phone: likeOf(search) }, { email: likeOf(search) }];
-  const rows = await PatientRecord.findAll({ where, order: [['fullName', 'ASC']], limit: 300 });
-  return ok(res, rows.map(shapeListItem));
+  if (search) and.push({ [Op.or]: [{ fullName: likeOf(search) }, { phone: likeOf(search) }, { email: likeOf(search) }, { guardianName: likeOf(search) }] });
+  if (req.query.account === 'yes') and.push({ userId: { [Op.ne]: null } });
+  if (req.query.account === 'no') and.push({ userId: null });
+  // Minor = born less than 18 years before today (Manila).
+  const today = manilaDate(new Date());
+  const adultCutoff = `${Number(today.slice(0, 4)) - 18}${today.slice(4)}`;
+  if (req.query.age === 'minor') and.push({ birthDate: { [Op.gt]: adultCutoff } });
+  if (req.query.age === 'adult') and.push({ birthDate: { [Op.lte]: adultCutoff } });
+  if (req.query.source === 'self') and.push({ createdById: null, userId: null });
+  if (and.length) where[Op.and] = and;
+
+  const pageSize = Math.min(Math.max(parseInt(req.query.pageSize, 10) || 20, 1), 100);
+  const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+  const order = req.query.sort === 'newest' ? [['createdAt', 'DESC']] : [['fullName', 'ASC']];
+  const { rows, count } = await PatientRecord.findAndCountAll({ where, order, limit: pageSize, offset: (page - 1) * pageSize });
+  return ok(res, { items: rows.map(shapeListItem), total: count, page, pageSize });
 });
 
 // Split a request body into the identity part and the paper-form part.

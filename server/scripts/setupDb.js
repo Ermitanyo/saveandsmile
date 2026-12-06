@@ -103,6 +103,20 @@ async function upgradeColumns() {
   }
 }
 
+// Version 2 days off (DoctorTimeOff) become approved whole-day leave, once.
+async function migrateDaysOff() {
+  const { DoctorTimeOff, DoctorLeave } = require('../models');
+  if ((await DoctorLeave.count()) > 0) return;
+  const old = await DoctorTimeOff.findAll();
+  for (const t of old) {
+    await DoctorLeave.create({
+      doctorId: t.doctorId, startDate: t.date, endDate: t.date, allDay: true, leaveType: 'personal', reason: t.reason,
+      status: 'approved', requestedById: t.doctorId, reviewedById: t.doctorId, reviewedAt: new Date(),
+    });
+  }
+  if (old.length) console.log(`  - ${old.length} old day(s) off copied to approved leave`);
+}
+
 async function seedDefaults() {
   if ((await ClinicSchedule.count()) === 0) {
     // Based on the clinic's printed form: "Open daily 9am to 8pm". Change in Clinic Settings.
@@ -248,6 +262,7 @@ async function main() {
 
   await sequelize.sync(); // creates any missing tables; never touches existing data
   await upgradeColumns();
+  await migrateDaysOff();
   console.log('Tables are ready.');
   await addNoOverlapConstraint();
   await enableRowLevelSecurity();

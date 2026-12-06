@@ -9,25 +9,21 @@ const settings = { slotIntervalMinutes: 30, minNoticeHours: 2, maxAdvanceDays: 6
 const NOW = new Date('2026-11-02T00:00:00+08:00');
 const clinicDay = { isOpen: true, openTime: '09:00:00', closeTime: '20:00:00', breakStart: null, breakEnd: null };
 
-test('a doctor is bookable only inside both the clinic hours and the doctor\'s own hours', () => {
-  const doctorDay = { isOpen: true, openTime: '08:00', closeTime: '17:00', breakStart: '12:00', breakEnd: '13:00' };
-  const eff = effectiveSchedule(clinicDay, doctorDay);
-  assert.deepStrictEqual(eff, { isOpen: true, openTime: '09:00', closeTime: '17:00', breaks: [{ start: '12:00', end: '13:00' }] });
-  assert.strictEqual(effectiveSchedule(clinicDay, { ...doctorDay, isOpen: false }).isOpen, false);
-  assert.strictEqual(effectiveSchedule({ ...clinicDay, isOpen: false }, doctorDay).isOpen, false);
-  assert.strictEqual(effectiveSchedule(clinicDay, undefined).isOpen, false); // no hours saved = not working
-  // Doctor works only after the clinic closes: no overlap at all
-  assert.strictEqual(effectiveSchedule(clinicDay, { isOpen: true, openTime: '20:00', closeTime: '22:00' }).isOpen, false);
+test('a doctor works the clinic hours on duty days; regular days off close the day', () => {
+  assert.deepStrictEqual(effectiveSchedule(clinicDay, undefined), { isOpen: true, openTime: '09:00', closeTime: '20:00', breaks: [] });
+  assert.strictEqual(effectiveSchedule(clinicDay, { isOpen: true }).isOpen, true);
+  assert.strictEqual(effectiveSchedule(clinicDay, { isOpen: false }).isOpen, false); // regular day off
+  assert.strictEqual(effectiveSchedule({ ...clinicDay, isOpen: false }, { isOpen: true }).isOpen, false); // clinic closed
 });
 
-test('clinic break and doctor break both remove slots', () => {
-  const eff = effectiveSchedule({ ...clinicDay, breakStart: '15:00', breakEnd: '15:30' }, { isOpen: true, openTime: '09:00', closeTime: '17:00', breakStart: '12:00', breakEnd: '13:00' });
+test('clinic break and part-day leave both remove slots', () => {
+  const eff = effectiveSchedule({ ...clinicDay, breakStart: '15:00', breakEnd: '15:30' }, undefined, [{ start: '09:00', end: '13:00' }]);
   const times = computeSlots({
     date: '2026-11-03', durationMinutes: 30, schedule: eff, isBlocked: false, appointments: [], settings, now: NOW,
   }).map((s) => s.startTime);
-  assert.ok(!times.includes('12:00') && !times.includes('12:30') && !times.includes('15:00'));
-  assert.ok(times.includes('11:30') && times.includes('13:00') && times.includes('15:30'));
-  assert.strictEqual(times[times.length - 1], '16:30');
+  assert.strictEqual(times[0], '13:00'); // morning off
+  assert.ok(!times.includes('15:00') && times.includes('15:30'));
+  assert.strictEqual(times[times.length - 1], '19:30');
 });
 
 test('first available merges doctors per start time and lists who is free', () => {

@@ -63,21 +63,32 @@ function appointmentEmail(status, d) {
     ...details.map(([k, v]) => `${k}: ${v}`), '',
     `My appointments: ${link}`, '', CLINIC,
   ].join('\n');
-  const html = `<!doctype html><html><body style="margin:0;background:#faf7fc;font-family:Arial,Helvetica,sans-serif;color:#3a0c47">
+  const html = emailLayout({ heading: c.heading, lines: c.lines, details, buttonText: 'Open My appointments', buttonUrl: link });
+  return { subject: c.subject, html, text };
+}
+
+/**
+ * The clinic's email design, shared by appointment emails and the Supabase sign-in emails
+ * (scripts/buildAuthEmails.js), so every email from the clinic looks the same.
+ * { heading, lines[], details?: [[label, value]], buttonText, buttonUrl, afterButton?: lines[], footer? }
+ */
+function emailLayout({ heading, lines, details = [], buttonText, buttonUrl, afterButton = [], footer }) {
+  const foot = footer || `You receive this because you have an account with ${CLINIC}. Please do not reply with medical questions; call the clinic instead.`;
+  return `<!doctype html><html><body style="margin:0;background:#faf7fc;font-family:Arial,Helvetica,sans-serif;color:#3a0c47">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #eee2f3">
 <tr><td style="background:${BRAND};color:#ffffff;padding:18px 24px;font-size:18px;font-weight:bold">${esc(CLINIC)}</td></tr>
 <tr><td style="padding:24px">
-<h1 style="font-size:20px;margin:0 0 12px">${esc(c.heading)}</h1>
-${c.lines.map((l) => `<p style="margin:0 0 10px;line-height:1.5">${esc(l)}</p>`).join('')}
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:16px 0;width:100%;background:#faf7fc;border-radius:10px">
+<h1 style="font-size:20px;margin:0 0 12px">${esc(heading)}</h1>
+${lines.map((l) => `<p style="margin:0 0 10px;line-height:1.5">${esc(l)}</p>`).join('')}
+${details.length ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:16px 0;width:100%;background:#faf7fc;border-radius:10px">
 ${details.map(([k, v]) => `<tr><td style="padding:8px 14px;color:#7b6a85;width:90px">${esc(k)}</td><td style="padding:8px 14px;font-weight:bold">${esc(v)}</td></tr>`).join('')}
-</table>
-<a href="${esc(link)}" style="display:inline-block;background:${BRAND};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:bold">Open My appointments</a>
+</table>` : ''}
+${buttonText ? `<a href="${esc(buttonUrl)}" style="display:inline-block;background:${BRAND};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:bold;margin-top:6px">${esc(buttonText)}</a>` : ''}
+${afterButton.map((l) => `<p style="margin:14px 0 0;line-height:1.5;color:#7b6a85;font-size:13px">${esc(l)}</p>`).join('')}
 </td></tr>
-<tr><td style="padding:14px 24px;color:#7b6a85;font-size:12px;border-top:1px solid #eee2f3">You receive this because you have an account with ${esc(CLINIC)}. Please do not reply with medical questions; call the clinic instead.</td></tr>
+<tr><td style="padding:14px 24px;color:#7b6a85;font-size:12px;border-top:1px solid #eee2f3">${esc(foot)}</td></tr>
 </table></td></tr></table></body></html>`;
-  return { subject: c.subject, html, text };
 }
 
 /**
@@ -91,4 +102,4 @@ function isReminderDue({ status, startAt, reminderSentAt, now }) {
   return minutesAway > 120 && minutesAway <= 24 * 60;
 }
 
-module.exports = { appointmentEmail, isReminderDue, esc };
+module.exports = { appointmentEmail, emailLayout, isReminderDue, esc, CLINIC };

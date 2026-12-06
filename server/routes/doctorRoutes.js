@@ -1,13 +1,12 @@
 const router = require('express').Router();
 const doctors = require('../controllers/doctorController');
-const { authenticate, requireRole } = require('../middleware/auth');
+const { authenticate, requirePermission } = require('../middleware/auth');
 
 router.get('/', doctors.list); // public: doctors patients can choose
 
-// ":doctorId" is "me" or a number (lead doctor only for other doctors; checked in the controller)
-router.get('/:doctorId/schedule', authenticate, requireRole('doctor'), doctors.getSchedule);
-router.put('/:doctorId/schedule', authenticate, requireRole('doctor'), doctors.updateSchedule);
-router.post('/:doctorId/time-off', authenticate, requireRole('doctor'), doctors.addTimeOff);
-router.delete('/:doctorId/time-off/:id', authenticate, requireRole('doctor'), doctors.removeTimeOff);
+// Regular duty days (which weekdays each doctor works; hours follow the clinic)
+router.get('/duty', authenticate, requirePermission('appointments.manage'), doctors.getDuty);
+router.put('/:doctorId/duty', authenticate, requirePermission('leave.approve'), doctors.updateDuty);
+// One-off absences are leave requests: /api/leave
 
 module.exports = router;

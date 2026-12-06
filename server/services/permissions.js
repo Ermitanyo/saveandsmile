@@ -14,11 +14,12 @@ const ACTIONS = {
   'payments.record': CLINIC,          // cash or manual payment
   'payments.waive': ['doctor'],       // waive a forfeit, refund, allow a free reschedule
   'clinicalNotes.access': ['doctor'],
-  'schedule.own': ['doctor'],         // own weekly hours and days off
+  'schedule.own': ['doctor'],         // own calendar and leave requests
   // Lead doctor only
   'accounts.manage': ['lead'],        // staff and doctor accounts
   'services.manage': ['lead'],        // services and prices
   'clinic.settings': ['lead'],        // clinic hours, holidays, booking rules, booking fee
+  'leave.approve': ['lead'],          // approve doctors' leave, set regular duty days
   'reports.view': ['lead'],
   'audit.view': ['lead'],
   // Patients and guardians

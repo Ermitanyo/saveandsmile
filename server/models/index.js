@@ -16,6 +16,7 @@ const AuditLog = require('./AuditLog');
 const Payment = require('./Payment');
 const WebhookEvent = require('./WebhookEvent');
 const ContactLog = require('./ContactLog');
+const DoctorLeave = require('./DoctorLeave');
 const WaitlistEntry = require('./WaitlistEntry');
 
 // Doctors
@@ -57,6 +58,11 @@ Appointment.hasMany(Payment, { foreignKey: 'appointmentId', as: 'payments', onDe
 Payment.belongsTo(Appointment, { foreignKey: 'appointmentId', as: 'appointment' });
 Payment.belongsTo(User, { foreignKey: 'recordedById', as: 'recordedBy' });
 
+// Doctors' leave requests (approved by the lead doctor)
+User.hasMany(DoctorLeave, { foreignKey: 'doctorId', as: 'leaves', onDelete: 'CASCADE' });
+DoctorLeave.belongsTo(User, { foreignKey: 'doctorId', as: 'doctor' });
+DoctorLeave.belongsTo(User, { foreignKey: 'reviewedById', as: 'reviewedBy' });
+
 // Front-desk call log and today's walk-in wait list
 Appointment.hasMany(ContactLog, { foreignKey: 'appointmentId', as: 'contactLogs', onDelete: 'CASCADE' });
 ContactLog.belongsTo(Appointment, { foreignKey: 'appointmentId', as: 'appointment' });
@@ -68,5 +74,5 @@ WaitlistEntry.belongsTo(User, { foreignKey: 'doctorId', as: 'doctor' });
 module.exports = {
   sequelize, User, DoctorProfile, DoctorSchedule, DoctorTimeOff, PatientRecord, Guardianship, Service,
   ClinicSchedule, BlockedDate, Setting, Appointment, Notification, AuditLog, Payment, WebhookEvent,
-  ContactLog, WaitlistEntry,
+  ContactLog, WaitlistEntry, DoctorLeave,
 };

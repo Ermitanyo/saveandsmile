@@ -1,87 +1,93 @@
 import { useState } from 'react';
-import { api } from '../../services/api.js';
+import { api, qs } from '../../services/api.js';
+import { useAuth } from '../../hooks/AuthContext.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useToast } from '../../hooks/useToast.js';
-import { fmtDate, todayManila } from '../../lib/format.js';
-import { Alert, ConfirmDialog, Empty, Spinner, TextInput, Toast } from '../../components/ui.jsx';
-import WeeklyHours from '../../components/WeeklyHours.jsx';
+import { addMonths, fmtMonth, fmtTime, monthOf, todayManila } from '../../lib/format.js';
+import { dayOfWeek, leavesOn, monthGrid } from '../../lib/calendar.js';
+import { Alert, Spinner, Toast } from '../../components/ui.jsx';
+import MonthGrid from '../../components/calendar/MonthGrid.jsx';
+import LeaveRequestModal from '../../components/calendar/LeaveRequestModal.jsx';
+import LeaveList from '../../components/calendar/LeaveList.jsx';
 
-function DaysOff({ notify }) {
-  const { data, loading, error, reload } = useAsync(async () => (await api.get('/doctors/me/schedule')).data.timeOff, []);
-  const [form, setForm] = useState({ date: '', reason: '' });
-  const [errors, setErrors] = useState({});
-  const [message, setMessage] = useState('');
-  const [removing, setRemoving] = useState(null);
-  const [busy, setBusy] = useState(false);
-
-  const add = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    setErrors({});
-    setMessage('');
-    try {
-      const res = await api.post('/doctors/me/time-off', { date: form.date, reason: form.reason || undefined });
-      notify(res.message);
-      setForm({ date: '', reason: '' });
-      reload();
-    } catch (err) {
-      setErrors(err.errors || {});
-      setMessage(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const remove = async () => {
-    setBusy(true);
-    try {
-      await api.delete(`/doctors/me/time-off/${removing.id}`);
-      notify('Day off removed');
-      reload();
-    } catch (err) {
-      notify(err.message, 'error');
-    } finally {
-      setRemoving(null);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="card">
-      <div className="card-title"><h2>My days off</h2></div>
-      <form className="form-grid" onSubmit={add} noValidate>
-        <TextInput id="to-date" label="Date" type="date" min={todayManila()} value={form.date} onChange={(v) => setForm({ ...form, date: v })} error={errors.date} required />
-        <TextInput id="to-reason" label="Reason (optional, staff only)" value={form.reason} onChange={(v) => setForm({ ...form, reason: v })} error={errors.reason} />
-        <div className="field"><span className="label" aria-hidden="true">&nbsp;</span><button type="submit" className="btn" disabled={busy || !form.date}>Add day off</button></div>
-      </form>
-      <Alert>{message}</Alert>
-      {loading && !data && <Spinner />}
-      <Alert>{error && error.message}</Alert>
-      {data && data.length === 0 && <Empty>No upcoming days off.</Empty>}
-      {data && data.map((t) => (
-        <div key={t.id} className="row between" style={{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
-          <div><strong>{fmtDate(t.date)}</strong> <span className="muted">{t.reason}</span></div>
-          <button type="button" className="btn secondary small" onClick={() => setRemoving(t)}>Remove</button>
-        </div>
-      ))}
-      {removing && (
-        <ConfirmDialog title="Remove this day off?" message={`Patients will be able to book you on ${fmtDate(removing.date)} again.`}
-          confirmLabel="Yes, remove" busy={busy} onCancel={() => setRemoving(null)} onConfirm={remove} />
-      )}
-    </div>
-  );
-}
-
+// A doctor's own month: duty hours (the clinic's hours), leave, and how many patients are booked.
+// Click a day to request time off; the lead doctor approves it.
 export default function MySchedule() {
+  const { user } = useAuth();
+  const [month, setMonth] = useState(monthOf(todayManila()));
+  const [requestDate, setRequestDate] = useState(null);
   const [toast, notify] = useToast();
+  const grid = monthGrid(month);
+  const [from, to] = [grid[0], grid[41]];
+
+  const clinic = useAsync(async () => (await api.get('/schedules')).data, []);
+  const duty = useAsync(async () => (await api.get('/doctors/duty')).data, []);
+  const leave = useAsync(async () => (await api.get(`/leave${qs({ doctorId: 'me' })}`)).data, []);
+  const appts = useAsync(async () => (await api.get(`/appointments${qs({ from, to, doctorId: 'me' })}`)).data, [from, to]);
+
+  const myDuty = (duty.data || []).find((d) => d.id === user.id);
+  const clinicDay = (date) => (clinic.data || []).find((d) => d.dayOfWeek === dayOfWeek(date));
+  const today = todayManila();
+  const reloadAll = (message) => { if (message) notify(message); setRequestDate(null); leave.reload(); };
+
   return (
     <main className="container page stack">
-      <div className="page-header"><div><h1>My schedule</h1><p>Your own working hours and days off. Patients can only book you inside the clinic's opening hours.</p></div></div>
-      <WeeklyHours title="My weekly hours" notify={notify}
-        hint="Untick a day you do not work. Leave break times empty if you have no break."
-        load={async () => (await api.get('/doctors/me/schedule')).data.days}
-        save={(days) => api.put('/doctors/me/schedule', { days })} />
-      <DaysOff notify={notify} />
+      <div className="page-header">
+        <div>
+          <h1>My schedule</h1>
+          <p>You work the clinic&apos;s opening hours on your duty days. Click a day to request time off (whole day, half day or a few hours); the lead doctor approves it.</p>
+        </div>
+        <button type="button" className="btn" onClick={() => setRequestDate(today)}>+ Request time off</button>
+      </div>
+
+      <section className="card cal-card">
+        <div className="cal-toolbar">
+          <div className="row">
+            <button type="button" className="btn secondary small" onClick={() => setMonth(monthOf(today))}>Today</button>
+            <button type="button" className="btn ghost small" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month">‹</button>
+            <button type="button" className="btn ghost small" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month">›</button>
+            <h2 className="cal-title">{fmtMonth(month)}</h2>
+          </div>
+        </div>
+        {(clinic.loading || duty.loading) && <Spinner />}
+        <MonthGrid
+          month={month}
+          onDayClick={(d) => { if (d >= today) setRequestDate(d); }}
+          dayClass={(d) => (!clinicDay(d)?.isOpen || (myDuty && !myDuty.days[dayOfWeek(d)]) ? 'closed' : '')}
+          renderDay={(date) => {
+            const cd = clinicDay(date);
+            const mine = leavesOn(leave.data, user.id, date);
+            const count = (appts.data || []).filter((a) => a.date === date && !['cancelled', 'expired'].includes(a.status)).length;
+            if (!cd || !cd.isOpen) return <span className="mg-tag">Clinic closed</span>;
+            if (myDuty && !myDuty.days[dayOfWeek(date)]) return <span className="mg-tag">Day off</span>;
+            return (
+              <>
+                {mine.length === 0 && <span className="mg-tag duty">{fmtTime(cd.openTime)} – {fmtTime(cd.closeTime)}</span>}
+                {mine.map((l) => (
+                  <span key={l.id} className={`mg-tag ${l.status}`}>
+                    {l.allDay ? 'Leave' : `Off ${fmtTime(l.startTime)}–${fmtTime(l.endTime)}`}{l.status === 'pending' ? ' (pending)' : ''}
+                  </span>
+                ))}
+                {count > 0 && <span className="mg-tag">{count} patient{count === 1 ? '' : 's'}</span>}
+              </>
+            );
+          }}
+        />
+      </section>
+
+      <section className="card">
+        <div className="card-title"><h2>My leave requests</h2></div>
+        <Alert>{leave.error && leave.error.message}</Alert>
+        {leave.data && (
+          <LeaveList items={[...leave.data].reverse()} onChanged={() => leave.reload()} notify={notify}
+            canWithdraw={(l) => ['pending', 'approved'].includes(l.status) && l.endDate >= today} empty="You have not requested any time off." />
+        )}
+      </section>
+
+      {requestDate && (
+        <LeaveRequestModal date={requestDate} clinicDays={clinic.data} isLead={user.isLeadDoctor}
+          onClose={() => setRequestDate(null)} onSaved={reloadAll} />
+      )}
       <Toast toast={toast} />
     </main>
   );

@@ -14,20 +14,19 @@ const breakOf = (s) => (s && s.breakStart && s.breakEnd
   ? { start: normTime(s.breakStart), end: normTime(s.breakEnd) } : null);
 
 /**
- * A doctor can only see patients while the clinic is open AND the doctor works.
- * Returns the overlap of the two days, keeping both lunch breaks.
+ * A doctor works the CLINIC's hours on their duty days. The lead doctor can mark regular days
+ * off per weekday (dutyDay.isOpen = false); no row means the doctor is on duty that day.
+ * Approved part-day leave (leaveWindows) blocks time like an extra break.
  * @returns {{ isOpen, openTime, closeTime, breaks: Array<{start,end}> }}
  */
-function effectiveSchedule(clinicDay, doctorDay) {
-  if (!clinicDay || !clinicDay.isOpen || !doctorDay || !doctorDay.isOpen) return { isOpen: false, breaks: [] };
-  const open = Math.max(toMinutes(normTime(clinicDay.openTime)), toMinutes(normTime(doctorDay.openTime)));
-  const close = Math.min(toMinutes(normTime(clinicDay.closeTime)), toMinutes(normTime(doctorDay.closeTime)));
-  if (open >= close) return { isOpen: false, breaks: [] };
+function effectiveSchedule(clinicDay, dutyDay, leaveWindows = []) {
+  if (!clinicDay || !clinicDay.isOpen) return { isOpen: false, breaks: [] };
+  if (dutyDay && dutyDay.isOpen === false) return { isOpen: false, breaks: [] };
   return {
     isOpen: true,
-    openTime: fromMinutes(open),
-    closeTime: fromMinutes(close),
-    breaks: [breakOf(clinicDay), breakOf(doctorDay)].filter(Boolean),
+    openTime: normTime(clinicDay.openTime),
+    closeTime: normTime(clinicDay.closeTime),
+    breaks: [breakOf(clinicDay), ...leaveWindows.map((w) => ({ start: normTime(w.start), end: normTime(w.end) }))].filter(Boolean),
   };
 }
 

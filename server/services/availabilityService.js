@@ -1,13 +1,14 @@
-// Database-backed availability: loads clinic hours, each doctor's hours, holidays, days off
+// Database-backed availability: loads clinic hours, each doctor's duty days, holidays, approved leave
 // and existing appointments, then hands them to the pure slot engine (slotEngine.js).
 const { Op } = require('sequelize');
 const {
-  User, DoctorProfile, ClinicSchedule, DoctorSchedule, DoctorTimeOff, BlockedDate, Appointment,
+  User, DoctorProfile, ClinicSchedule, DoctorSchedule, DoctorLeave, BlockedDate, Appointment,
 } = require('../models');
 const {
   computeSlots, effectiveSchedule, mergeDoctorSlots, ACTIVE_STATUSES,
 } = require('./slotEngine');
 const { getSettings } = require('./settingsService');
+const { leaveOn } = require('./leaveRules');
 const { dayRange, toInstant, datesInMonth, addDays, dayOfWeek } = require('../utils/time');
 const AppError = require('../utils/AppError');
 
@@ -43,7 +44,11 @@ async function loadContext({ doctorIds, fromDate, toDate, excludeAppointmentId, 
     ClinicSchedule.findAll(opts),
     DoctorSchedule.findAll({ where: { doctorId: { [Op.in]: doctorIds } }, ...opts }),
     BlockedDate.findAll({ where: { date: { [Op.between]: [fromDate, toDate] } }, ...opts }),
-    DoctorTimeOff.findAll({ where: { doctorId: { [Op.in]: doctorIds }, date: { [Op.between]: [fromDate, toDate] } }, ...opts }),
+    // Approved leave that touches the date range (only approved leave blocks booking).
+    DoctorLeave.findAll({
+      where: { doctorId: { [Op.in]: doctorIds }, status: 'approved', startDate: { [Op.lte]: toDate }, endDate: { [Op.gte]: fromDate } },
+      ...opts,
+    }),
     Appointment.findAll({ where: apptWhere, attributes: ['id', 'doctorId', 'startAt', 'endAt'], ...opts }),
   ]);
 
@@ -52,7 +57,7 @@ async function loadContext({ doctorIds, fromDate, toDate, excludeAppointmentId, 
     clinicByDay: new Map(clinicDays.map((d) => [d.dayOfWeek, d])),
     doctorByDay: new Map(doctorDays.map((d) => [`${d.doctorId}:${d.dayOfWeek}`, d])),
     blocked: new Set(blocked.map((b) => b.date)),
-    timeOff: new Set(timeOff.map((t) => `${t.doctorId}:${t.date}`)),
+    leaves: timeOff,
     appointments,
   };
 }
@@ -60,11 +65,12 @@ async function loadContext({ doctorIds, fromDate, toDate, excludeAppointmentId, 
 function slotsFor(ctx, { doctorId, date, service, bypassRules, now }) {
   const dow = dayOfWeek(date);
   const [dayStart, dayEnd] = dayRange(date);
+  const leave = leaveOn(ctx.leaves.filter((l) => l.doctorId === doctorId), date);
   return computeSlots({
     date,
     durationMinutes: service.durationMinutes,
-    schedule: effectiveSchedule(ctx.clinicByDay.get(dow), ctx.doctorByDay.get(`${doctorId}:${dow}`)),
-    isBlocked: ctx.blocked.has(date) || ctx.timeOff.has(`${doctorId}:${date}`),
+    schedule: effectiveSchedule(ctx.clinicByDay.get(dow), ctx.doctorByDay.get(`${doctorId}:${dow}`), leave.windows),
+    isBlocked: ctx.blocked.has(date) || leave.offAllDay,
     appointments: ctx.appointments.filter((a) => a.doctorId === doctorId && a.startAt < dayEnd && a.endAt > dayStart),
     settings: ctx.settings,
     now,
