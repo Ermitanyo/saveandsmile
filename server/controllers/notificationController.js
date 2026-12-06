@@ -13,7 +13,7 @@ exports.list = asyncHandler(async (req, res) => {
 exports.markRead = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, 'notification ID');
   const row = await Notification.findOne({ where: { id, userId: req.user.id } });
-  if (!row) throw new AppError(404, 'Notification not found', 'NOT_FOUND');
+  if (!row) throw new AppError(404, 'We could not find this notification.', 'NOT_FOUND');
   await row.update({ isRead: true });
   return ok(res, row, 'Marked as read');
 });

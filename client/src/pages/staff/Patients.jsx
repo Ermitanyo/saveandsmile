@@ -3,11 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, qs } from '../../services/api.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useToast } from '../../hooks/useToast.js';
-import { Alert, Empty, Modal, Spinner, TextInput, Toast } from '../../components/ui.jsx';
+import { ageFrom } from '../../lib/format.js';
+import { Alert, Empty, Modal, Spinner, Toast } from '../../components/ui.jsx';
 import PatientInfoForm, { emptyProfile, formToProfile } from '../../components/PatientInfoForm.jsx';
+import PatientIdentityFields, { emptyIdentity, formToIdentity } from '../../components/PatientIdentityFields.jsx';
 
 function AddPatientModal({ onClose, onCreated }) {
-  const [form, setForm] = useState({ name: '', phone: '', email: '' });
+  const [identity, setIdentity] = useState({ ...emptyIdentity });
   const [profile, setProfile] = useState({ ...emptyProfile });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
@@ -19,8 +21,8 @@ function AddPatientModal({ onClose, onCreated }) {
     setErrors({});
     setMessage('');
     try {
-      const res = await api.post('/users/patients', { ...form, email: form.email || undefined, profile: formToProfile(profile) });
-      onCreated(res.data.user);
+      const res = await api.post('/patients', { ...formToIdentity(identity), profile: formToProfile(profile) });
+      onCreated(res.data);
     } catch (err) {
       setErrors(err.errors || {});
       setMessage(err.message);
@@ -32,11 +34,7 @@ function AddPatientModal({ onClose, onCreated }) {
   return (
     <Modal title="Register a patient" onClose={onClose} wide>
       <form onSubmit={submit} noValidate>
-        <div className="form-grid">
-          <TextInput id="np-name" label="Full name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} error={errors.name} required />
-          <TextInput id="np-phone" label="Mobile number" type="tel" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} error={errors.phone} required />
-          <TextInput id="np-email" label="Email (optional)" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} error={errors.email} />
-        </div>
+        <PatientIdentityFields value={identity} onChange={setIdentity} errors={errors} idPrefix="np" />
         <details>
           <summary style={{ cursor: 'pointer', fontWeight: 600, margin: '6px 0 12px' }}>Patient information form (optional)</summary>
           <PatientInfoForm value={profile} onChange={setProfile} errors={errors} idPrefix="np" />
@@ -57,13 +55,16 @@ export default function Patients() {
   const [applied, setApplied] = useState('');
   const [adding, setAdding] = useState(false);
   const [toast, notify] = useToast();
-  const { data, loading, error, reload } = useAsync(async () => (await api.get(`/users/patients${qs({ search: applied })}`)).data, [applied]);
+  const { data, loading, error, reload } = useAsync(async () => (await api.get(`/patients${qs({ search: applied })}`)).data, [applied]);
 
   return (
     <main className="container page stack">
       <div className="page-header">
-        <div><h1>Patients</h1><p>Patient records and contact details.</p></div>
-        <button type="button" className="btn" onClick={() => setAdding(true)}>+ Register patient</button>
+        <div><h1>Patients</h1><p>Patient records and information forms. Patients can also fill in the form themselves with the sign-up QR.</p></div>
+        <div className="row">
+          <Link className="btn secondary" to="/staff/patients/qr">Sign-up QR</Link>
+          <button type="button" className="btn" onClick={() => setAdding(true)}>+ Register patient</button>
+        </div>
       </div>
 
       <form className="card row" onSubmit={(e) => { e.preventDefault(); setApplied(search); }}>
@@ -78,27 +79,32 @@ export default function Patients() {
         data.length === 0 ? <div className="card"><Empty>No patients found.</Empty></div> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Name</th><th>Mobile</th><th>Email</th><th>Online account</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Name</th><th>Age</th><th>Mobile</th><th>Online account</th><th>Actions</th></tr></thead>
               <tbody>
-                {data.map((p) => (
-                  <tr key={p.id}>
-                    <td><Link to={`/staff/patients/${p.id}`}>{p.name}</Link></td>
-                    <td>{p.phone || '—'}</td>
-                    <td>{p.email || '—'}</td>
-                    <td>{p.hasAccount ? 'Yes' : 'No (walk-in)'}</td>
-                    <td className="actions">
-                      <Link className="btn secondary small" to={`/staff/patients/${p.id}`}>View / edit</Link>
-                      <button type="button" className="btn small" onClick={() => navigate('/staff/appointments', { state: { bookFor: { id: p.id, name: p.name, phone: p.phone } } })}>Book</button>
-                    </td>
-                  </tr>
-                ))}
+                {data.map((p) => {
+                  const age = ageFrom(p.birthDate);
+                  return (
+                    <tr key={p.id}>
+                      <td className="cell-title"><Link to={`/staff/patients/${p.id}`}>{p.fullName}</Link>
+                        {age !== '' && Number(age) < 18 && <span className="chip minor" style={{ marginLeft: 6 }}>Minor</span>}
+                        {p.selfRegistered && <span className="chip info" style={{ marginLeft: 6 }} title="Filled in by the patient through the QR form">Self-registered</span>}</td>
+                      <td data-label="Age">{age === '' ? '—' : age}</td>
+                      <td data-label="Mobile">{p.phone || (p.guardianName ? `${p.guardianName} (guardian)` : '—')}</td>
+                      <td data-label="Online account">{p.hasAccount ? 'Yes' : 'No'}</td>
+                      <td className="actions">
+                        <Link className="btn secondary small" to={`/staff/patients/${p.id}`}>View / edit</Link>
+                        <button type="button" className="btn small" onClick={() => navigate('/staff/appointments', { state: { bookFor: p } })}>Book</button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )
       )}
 
-      {adding && <AddPatientModal onClose={() => setAdding(false)} onCreated={(u) => { setAdding(false); notify(`${u.name} registered`); reload(); }} />}
+      {adding && <AddPatientModal onClose={() => setAdding(false)} onCreated={(r) => { setAdding(false); notify(`${r.fullName} registered`); reload(); }} />}
       <Toast toast={toast} />
     </main>
   );

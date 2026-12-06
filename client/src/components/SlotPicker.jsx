@@ -5,8 +5,9 @@ import { Alert, Spinner } from './ui.jsx';
 
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-// Calendar + time slots for one service. The server decides which dates and times are free.
-export default function SlotPicker({ serviceId, value, onChange, excludeAppointmentId }) {
+// Calendar + time slots for one service and one doctor (or any doctor, doctorId = 'any').
+// The server decides which dates and times are free.
+export default function SlotPicker({ serviceId, doctorId = 'any', value, onChange, excludeAppointmentId }) {
   const thisMonth = monthOf(todayManila());
   const [month, setMonth] = useState(value?.date ? monthOf(value.date) : thisMonth);
   const [dates, setDates] = useState(new Set());
@@ -22,23 +23,23 @@ export default function SlotPicker({ serviceId, value, onChange, excludeAppointm
     let cancelled = false;
     setLoadingDates(true);
     setError('');
-    api.get(`/availability/dates${qs({ serviceId, month, excludeAppointmentId })}`)
+    api.get(`/availability/dates${qs({ serviceId, month, doctorId, excludeAppointmentId })}`)
       .then((res) => { if (!cancelled) setDates(new Set(res.data.dates)); })
       .catch((e) => { if (!cancelled) setError(e.message); })
       .finally(() => { if (!cancelled) setLoadingDates(false); });
     return () => { cancelled = true; };
-  }, [serviceId, month, excludeAppointmentId]);
+  }, [serviceId, month, doctorId, excludeAppointmentId]);
 
   useEffect(() => {
     if (!serviceId || !selectedDate) { setSlots([]); return undefined; }
     let cancelled = false;
     setLoadingSlots(true);
-    api.get(`/availability/slots${qs({ serviceId, date: selectedDate, excludeAppointmentId })}`)
+    api.get(`/availability/slots${qs({ serviceId, date: selectedDate, doctorId, excludeAppointmentId })}`)
       .then((res) => { if (!cancelled) setSlots(res.data.slots); })
       .catch((e) => { if (!cancelled) setError(e.message); })
       .finally(() => { if (!cancelled) setLoadingSlots(false); });
     return () => { cancelled = true; };
-  }, [serviceId, selectedDate, excludeAppointmentId]);
+  }, [serviceId, selectedDate, doctorId, excludeAppointmentId]);
 
   const cells = useMemo(() => {
     const [y, m] = month.split('-').map(Number);

@@ -7,6 +7,7 @@ const cookieParser = require('cookie-parser');
 const config = require('./config');
 const routes = require('./routes');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
+const paymentController = require('./controllers/paymentController');
 
 const app = express();
 
@@ -17,6 +18,8 @@ if (config.nodeEnv === 'production') app.set('trust proxy', 1);
 app.use(helmet());
 // Only the React app's address may call the API with cookies.
 app.use(cors({ origin: config.clientOrigin, credentials: true }));
+// Xendit webhook. No login: the secret x-callback-token header proves it came from Xendit.
+app.post('/api/payments/webhook', express.json({ limit: '1mb' }), paymentController.webhook);
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 

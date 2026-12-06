@@ -78,25 +78,25 @@ test('status transitions: patients cannot confirm or complete', () => {
 
 test('final statuses cannot change', () => {
   for (const status of ['completed', 'cancelled', 'no_show']) {
-    const r = checkTransition({ appointment: { status, startAt: '2026-11-01T02:00:00Z' }, to: 'confirmed', role: 'admin', settings, now: NOW });
+    const r = checkTransition({ appointment: { status, startAt: '2026-11-01T02:00:00Z' }, to: 'confirmed', role: 'doctor', settings, now: NOW });
     assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'INVALID_TRANSITION');
   }
 });
 
-test('patient cancellation cutoff applies to confirmed appointments only', () => {
+test('late patient cancellation is allowed but flagged (fee kept); pending is never late', () => {
   const soon = '2026-11-02T10:00:00Z'; // 10 hours after NOW
   const confirmed = { status: 'confirmed', startAt: soon };
   const pending = { status: 'pending', startAt: soon };
-  assert.strictEqual(checkTransition({ appointment: confirmed, to: 'cancelled', role: 'patient', settings, now: NOW }).code, 'CANCELLATION_TOO_LATE');
-  assert.strictEqual(checkTransition({ appointment: pending, to: 'cancelled', role: 'patient', settings, now: NOW }).ok, true);
+  assert.deepStrictEqual(checkTransition({ appointment: confirmed, to: 'cancelled', role: 'patient', settings, now: NOW }), { ok: true, late: true });
+  assert.deepStrictEqual(checkTransition({ appointment: pending, to: 'cancelled', role: 'patient', settings, now: NOW }), { ok: true, late: false });
   assert.strictEqual(checkTransition({ appointment: confirmed, to: 'cancelled', role: 'staff', settings, now: NOW }).ok, true);
 });
 
-test('completed / no-show cannot be recorded before the appointment day', () => {
+test('no-show cannot be recorded before the appointment day', () => {
   const future = { status: 'confirmed', startAt: '2026-11-10T02:00:00Z' };
   const today = { status: 'confirmed', startAt: '2026-11-02T05:00:00Z' }; // 1 PM Manila today
   assert.strictEqual(checkTransition({ appointment: future, to: 'no_show', role: 'staff', settings, now: NOW }).code, 'TOO_EARLY');
-  assert.strictEqual(checkTransition({ appointment: today, to: 'completed', role: 'staff', settings, now: NOW }).ok, true);
+  assert.strictEqual(checkTransition({ appointment: today, to: 'no_show', role: 'staff', settings, now: NOW }).ok, true);
   assert.deepStrictEqual(allowedNextStatuses({ appointment: future, role: 'staff', settings, now: NOW }).sort(), ['cancelled']);
 });
 

@@ -13,9 +13,8 @@ export default function PatientDashboard() {
 
   return (
     <main className="container page stack">
-      <div className="page-header">
-        <div><h1>Hello, {user.name.split(' ')[0]}</h1><p>Your appointments at Save &amp; Smile.</p></div>
-        <Link className="btn" to="/book">Book an appointment</Link>
+      <div className="page-header banner">
+        <div><p className="eyebrow">Your appointments</p><h1>Hello, {user.name.split(' ')[0]}</h1><p>Everything you have booked with Save &amp; Smile, in one place.</p></div>
       </div>
 
       {loading && !data && <Spinner />}
@@ -31,7 +30,7 @@ export default function PatientDashboard() {
             {data.upcoming.length === 0
               ? <Empty>No upcoming appointments. <Link to="/book">Book one now</Link>.</Empty>
               : data.upcoming.map((a) => <AppointmentRow key={a.id} appointment={a} onChanged={reload} notify={notify} />)}
-            <p className="muted small">Pending requests are waiting for the clinic to confirm them. Confirmed appointments can be cancelled online up to the clinic's cancellation cutoff; after that please call the clinic.</p>
+            <p className="muted small" style={{ marginTop: 12 }}>“Pending” means the clinic has not confirmed yet. You can cancel online at any time; cancelling shortly before a confirmed visit counts as a late cancellation.</p>
           </section>
           <section className="card">
             <div className="card-title"><h2>History</h2></div>

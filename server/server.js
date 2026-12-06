@@ -1,6 +1,7 @@
 const config = require('./config');
 const app = require('./app');
 const { sequelize } = require('./models');
+const { expireHolds } = require('./services/paymentService');
 
 async function start() {
   const missing = [];
@@ -23,12 +24,22 @@ async function start() {
       console.error('Database tables not found. Run "npm run db:setup" in the server folder first.');
       process.exit(1);
     }
-
-    app.listen(config.port, () => console.log(`API running at http://localhost:${config.port}/api`));
   } catch (err) {
-    console.error('Unable to start the server:', err.message);
-    process.exit(1);
+    // Keep running: every request that needs the database answers 503 "temporarily unavailable"
+    // (see middleware/errorHandler.js) and the app recovers by itself once the database is back.
+    console.warn('WARNING: cannot reach the database right now:', err.message);
+    console.warn('The API will start anyway and reply "temporarily unavailable" until the database answers.');
   }
+
+  app.listen(config.port, () => console.log(`API running at http://localhost:${config.port}/api`));
+  console.log(config.xendit.secretKey
+    ? `Online payments: Xendit ${config.xendit.secretKey.includes('production') ? 'LIVE' : 'test'} mode.`
+    : 'Online payments: off (no XENDIT_SECRET_KEY). Staff can still record payments.');
+
+  // Every minute: release unpaid online bookings whose 30-minute hold is over.
+  setInterval(() => {
+    expireHolds().catch((err) => console.warn('[payments] hold sweep skipped:', err.message));
+  }, 60 * 1000);
 }
 
 start();

@@ -6,7 +6,7 @@ import { Alert, Spinner, TextInput } from '../../components/ui.jsx';
 import PatientInfoForm, { formToProfile, profileToForm } from '../../components/PatientInfoForm.jsx';
 
 export default function Profile() {
-  const { user, setUser } = useAuth();
+  const { user, setSession } = useAuth();
   const location = useLocation();
   const [account, setAccount] = useState({ name: '', phone: '' });
   const [profile, setProfile] = useState(null);
@@ -18,7 +18,7 @@ export default function Profile() {
   useEffect(() => {
     api.get('/users/me').then((res) => {
       setAccount({ name: res.data.user.name, phone: res.data.user.phone || '' });
-      setProfile(profileToForm(res.data.profile));
+      setProfile(profileToForm(res.data.ownRecord));
     }).catch((e) => setMessage(e.message));
   }, []);
 
@@ -30,8 +30,8 @@ export default function Profile() {
     setSaved(false);
     try {
       const res = await api.put('/users/me', { name: account.name, phone: account.phone, profile: formToProfile(profile) });
-      setUser(res.data.user);
-      setProfile(profileToForm(res.data.profile));
+      setSession(res.data);
+      setProfile(profileToForm(res.data.ownRecord));
       setSaved(true);
     } catch (err) {
       setErrors(err.errors || {});

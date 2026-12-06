@@ -27,6 +27,18 @@ module.exports = {
     timeZone: 'Asia/Manila',
     utcOffset: '+08:00',
   },
+  // Xendit (online booking-fee payments). Use the TEST secret key while developing. Leave it empty
+  // to turn online payment off: bookings then wait for the clinic and staff record payments by hand.
+  xendit: {
+    secretKey: process.env.XENDIT_SECRET_KEY || '',
+    // Xendit Dashboard > Settings > Webhooks: the "verification token" sent with every webhook
+    webhookToken: process.env.XENDIT_WEBHOOK_TOKEN || '',
+    // Optional: limit the payment channels on Xendit's page (comma-separated Xendit channel codes).
+    // Empty = every channel enabled on the Xendit account.
+    channels: (process.env.XENDIT_CHANNELS || '').split(',').map((m) => m.trim()).filter(Boolean),
+    // Where Xendit sends the patient back after paying (the React app's public address, https only)
+    publicUrl: (process.env.APP_PUBLIC_URL || process.env.CLIENT_ORIGIN || 'http://localhost:5173').replace(/\/$/, ''),
+  },
   rateLimit: {
     authMax: Number(process.env.AUTH_RATE_LIMIT_MAX) || 30, // per 15 minutes per IP
   },

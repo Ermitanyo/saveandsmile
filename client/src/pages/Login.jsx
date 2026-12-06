@@ -31,18 +31,19 @@ export default function Login() {
   };
 
   return (
-    <main className="container page" style={{ maxWidth: 460 }}>
-      <div className="card">
-        <h1>Log in</h1>
+    <main className="auth-wrap">
+      <div className="card auth-card">
+        <h1>Welcome back</h1>
+        <p className="muted">Sign in to book and manage your appointments.</p>
         <Alert>{message}</Alert>
         <form onSubmit={submit} noValidate>
           <TextInput id="email" label="Email" type="email" autoComplete="email" value={form.email} error={errors.email}
             onChange={(v) => setForm({ ...form, email: v })} required />
           <TextInput id="password" label="Password" type="password" autoComplete="current-password" value={form.password} error={errors.password}
             onChange={(v) => setForm({ ...form, password: v })} required />
-          <button className="btn block" type="submit" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+          <button className="btn block large" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
-        <p className="muted" style={{ marginTop: 14 }}>New patient? <Link to="/register">Create an account</Link></p>
+        <p className="muted small" style={{ marginTop: 18, textAlign: 'center' }}>New patient? <Link to="/register">Create an account</Link></p>
       </div>
     </main>
   );

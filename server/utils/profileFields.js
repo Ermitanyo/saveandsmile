@@ -66,3 +66,37 @@ function parseProfile(body) {
 }
 
 module.exports = { parseProfile, MEDICAL_HISTORY, DENTAL_HISTORY, CIVIL_STATUS };
+
+const SEX = ['female', 'male', 'other'];
+const IDENTITY_TEXT = { guardianName: 120, guardianRelationship: 60 };
+
+/**
+ * Who the patient record is about: name, birth date, sex, contact, and (for minors without a
+ * guardian account, e.g. walk-ins) who accompanies them. With `partial: true` only the fields
+ * that were sent are returned, so an edit never erases the rest.
+ */
+function parseIdentity(body, { partial = false, requirePhone = false } = {}) {
+  const v = new Validator(body);
+  const want = (f) => !partial || v.has(f);
+
+  if (want('fullName')) v.string('fullName', { label: 'Full name', min: 2, max: 120 });
+  if (want('phone')) v.phone('phone', { required: requirePhone });
+  if (want('email')) v.email('email', { required: false });
+  if (want('guardianPhone')) v.phone('guardianPhone', { required: false });
+  Object.entries(IDENTITY_TEXT).forEach(([f, max]) => { if (want(f)) v.string(f, { required: false, max }); });
+
+  if (want('birthDate')) {
+    v.date('birthDate', { label: 'Birth date', required: false });
+    if (v.data.birthDate && v.data.birthDate > manilaDate(new Date())) v.fail('birthDate', 'Birth date cannot be in the future');
+    if (v.data.birthDate && v.data.birthDate < '1900-01-01') v.fail('birthDate', 'Enter a valid birth date');
+  }
+  if (want('sex')) {
+    const raw = v.body.sex;
+    if (raw === undefined || raw === null || raw === '') v.data.sex = null;
+    else v.oneOf('sex', SEX, { required: false });
+  }
+  return v.done();
+}
+
+module.exports.parseIdentity = parseIdentity;
+module.exports.SEX = SEX;

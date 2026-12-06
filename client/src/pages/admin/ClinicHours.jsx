@@ -1,74 +1,21 @@
+import AdminTabs from '../../components/AdminTabs.jsx';
 import { useEffect, useState } from 'react';
 import { api, qs } from '../../services/api.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useToast } from '../../hooks/useToast.js';
-import { DAY_NAMES, fmtDate, todayManila } from '../../lib/format.js';
+import { fmtDate, todayManila } from '../../lib/format.js';
+import WeeklyHours from '../../components/WeeklyHours.jsx';
 import { Alert, ConfirmDialog, Empty, Spinner, TextInput, Toast } from '../../components/ui.jsx';
 
 const SETTING_LABELS = {
   slotIntervalMinutes: ['Slot interval (minutes)', 'How often an appointment can start, e.g. 30 = 9:00, 9:30, 10:00…'],
   minNoticeHours: ['Minimum notice (hours)', 'Patients cannot book slots that start sooner than this.'],
   maxAdvanceDays: ['Booking window (days)', 'How far ahead patients may book.'],
-  cancellationCutoffHours: ['Cancellation cutoff (hours)', 'Patients can cancel confirmed appointments only this long before.'],
-  maxActivePerPatient: ['Open appointments per patient', 'Pending or confirmed appointments one patient may hold at once.'],
+  cancellationCutoffHours: ['Cancellation cutoff (hours)', 'Cancelling later than this is a late cancellation; patients can no longer reschedule online.'],
+  maxActivePerPatient: ['Open appointments per patient', 'Active appointments one patient may hold at once.'],
+  bookingFeeAmount: ['Booking fee (PHP)', 'Flat, non-refundable reservation fee per online booking.'],
+  holdMinutes: ['Unpaid hold (minutes)', 'An unpaid online booking keeps the time slot this long, then expires.'],
 };
-
-function WeeklyHours({ notify }) {
-  const [days, setDays] = useState(null);
-  const [message, setMessage] = useState('');
-  const [errors, setErrors] = useState({});
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    api.get('/schedules').then((res) => setDays(res.data.map((d) => ({ ...d, breakStart: d.breakStart || '', breakEnd: d.breakEnd || '' })))).catch((e) => setMessage(e.message));
-  }, []);
-
-  const update = (i, field, value) => setDays(days.map((d, idx) => (idx === i ? { ...d, [field]: value } : d)));
-
-  const save = async () => {
-    setBusy(true);
-    setMessage('');
-    setErrors({});
-    try {
-      const payload = days.map((d) => ({ ...d, breakStart: d.breakStart || null, breakEnd: d.breakEnd || null }));
-      await api.put('/schedules', { days: payload });
-      notify('Opening hours saved');
-    } catch (e) {
-      setErrors(e.errors || {});
-      setMessage(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!days) return message ? <Alert>{message}</Alert> : <Spinner />;
-  return (
-    <div className="card">
-      <div className="card-title"><h2>Weekly opening hours</h2></div>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Day</th><th>Open</th><th>Opens</th><th>Closes</th><th>Break from</th><th>Break to</th></tr></thead>
-          <tbody>
-            {days.map((d, i) => (
-              <tr key={d.dayOfWeek}>
-                <td><strong>{DAY_NAMES[d.dayOfWeek]}</strong></td>
-                <td><input type="checkbox" aria-label={`${DAY_NAMES[d.dayOfWeek]} open`} checked={d.isOpen} onChange={(e) => update(i, 'isOpen', e.target.checked)} /></td>
-                <td><input type="time" aria-label={`${DAY_NAMES[d.dayOfWeek]} opens`} value={d.openTime} disabled={!d.isOpen} onChange={(e) => update(i, 'openTime', e.target.value)} /></td>
-                <td><input type="time" aria-label={`${DAY_NAMES[d.dayOfWeek]} closes`} value={d.closeTime} disabled={!d.isOpen} onChange={(e) => update(i, 'closeTime', e.target.value)} /></td>
-                <td><input type="time" aria-label={`${DAY_NAMES[d.dayOfWeek]} break start`} value={d.breakStart} disabled={!d.isOpen} onChange={(e) => update(i, 'breakStart', e.target.value)} /></td>
-                <td><input type="time" aria-label={`${DAY_NAMES[d.dayOfWeek]} break end`} value={d.breakEnd} disabled={!d.isOpen} onChange={(e) => update(i, 'breakEnd', e.target.value)} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="muted small">Leave break times empty if there is no lunch break. Times are Philippine time.</p>
-      <Alert>{message}</Alert>
-      {Object.values(errors).map((m) => <Alert key={m}>{m}</Alert>)}
-      <button type="button" className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save opening hours'}</button>
-    </div>
-  );
-}
 
 function BookingRules({ notify }) {
   const [form, setForm] = useState(null);
@@ -84,7 +31,7 @@ function BookingRules({ notify }) {
     setErrors({});
     setMessage('');
     try {
-      const body = {};
+      const body = { bookingFeeEnabled: Number(form.bookingFeeEnabled) ? 1 : 0 };
       Object.keys(SETTING_LABELS).forEach((k) => { body[k] = Number(form[k]); });
       const res = await api.put('/schedules/settings', body);
       setForm(res.data);
@@ -100,7 +47,11 @@ function BookingRules({ notify }) {
   if (!form) return message ? <Alert>{message}</Alert> : <Spinner />;
   return (
     <form className="card" onSubmit={save} noValidate>
-      <div className="card-title"><h2>Booking rules</h2></div>
+      <div className="card-title"><h2>Booking rules and booking fee</h2></div>
+      <label className="check" style={{ marginBottom: 12 }}>
+        <input type="checkbox" checked={Boolean(Number(form.bookingFeeEnabled))} onChange={(e) => setForm({ ...form, bookingFeeEnabled: e.target.checked ? 1 : 0 })} />
+        Online bookings must pay the booking fee (paid online through Xendit; the clinic can also record cash payments)
+      </label>
       <div className="form-grid">
         {Object.entries(SETTING_LABELS).map(([key, [label, hint]]) => (
           <TextInput key={key} id={`rule-${key}`} label={label} hint={hint} type="number" value={form[key]}
@@ -155,7 +106,7 @@ function BlockedDates({ notify }) {
 
   return (
     <div className="card">
-      <div className="card-title"><h2>Holidays &amp; closed dates</h2></div>
+      <div className="card-title"><h2>Clinic holidays &amp; closed dates (all doctors)</h2></div>
       <form className="form-grid" onSubmit={add} noValidate>
         <TextInput id="bd-date" label="Date" type="date" min={todayManila()} value={form.date} onChange={(v) => setForm({ ...form, date: v })} error={errors.date} required />
         <TextInput id="bd-reason" label="Reason (optional)" value={form.reason} onChange={(v) => setForm({ ...form, reason: v })} error={errors.reason} hint="e.g. Christmas Day" />
@@ -183,8 +134,12 @@ export default function ClinicHours() {
   const [toast, notify] = useToast();
   return (
     <main className="container page stack">
-      <div className="page-header"><div><h1>Clinic hours &amp; booking rules</h1><p>Changes apply to new bookings straight away.</p></div></div>
-      <WeeklyHours notify={notify} />
+      <AdminTabs />
+      <div className="page-header"><div><h1>Clinic settings</h1><p>Clinic-wide opening hours, holidays, booking rules and the booking fee. Each doctor sets their own hours inside these.</p></div></div>
+      <WeeklyHours title="Clinic opening hours" notify={notify}
+        hint="Doctors can only be booked inside these hours. Leave break times empty if there is no clinic-wide break."
+        load={async () => (await api.get('/schedules')).data}
+        save={(days) => api.put('/schedules', { days })} />
       <BookingRules notify={notify} />
       <BlockedDates notify={notify} />
       <Toast toast={toast} />

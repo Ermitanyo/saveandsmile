@@ -48,7 +48,12 @@ export const STATUS_LABELS = {
   pending: 'Pending',
   confirmed: 'Confirmed',
   rescheduled: 'Rescheduled',
+  arrived: 'Arrived',
+  in_progress: 'With the doctor',
   completed: 'Completed',
   cancelled: 'Cancelled',
   no_show: 'No-show',
+  expired: 'Expired (unpaid)',
 };
+
+export const peso = (n) => (n === null || n === undefined || n === '' ? '' : `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`);

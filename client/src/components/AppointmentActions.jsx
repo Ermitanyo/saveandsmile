@@ -51,14 +51,20 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
 
   const labelFor = (status) => {
     if (status === 'cancelled') return isStaff && appointment.status === 'pending' ? 'Decline' : 'Cancel';
-    return { confirmed: 'Confirm', completed: 'Complete', no_show: 'No-show' }[status] || status;
+    return {
+      confirmed: 'Confirm', arrived: 'Check in', in_progress: 'Start treatment', completed: 'Complete', no_show: 'No-show',
+    }[status] || status;
   };
-  const classFor = (status) => (status === 'confirmed' || status === 'completed' ? 'success' : status === 'cancelled' ? 'danger' : 'secondary');
+  // The one "next step" is the solid button; cancelling is a quiet red outline; the rest are neutral.
+  const PRIMARY = ['confirmed', 'arrived', 'in_progress', 'completed'];
+  const classFor = (status) => (PRIMARY.includes(status) ? '' : status === 'cancelled' ? 'danger-soft' : 'secondary');
 
   const dialogText = {
     cancelled: isStaff ? 'The patient will be notified. This cannot be undone.' : 'Are you sure you want to cancel this appointment? This cannot be undone.',
     completed: 'Mark this appointment as completed?',
     no_show: 'Mark this patient as a no-show?',
+    arrived: 'Check this patient in as arrived?',
+    in_progress: 'Start the treatment now?',
   };
 
   if (allowed.length === 0 && !appointment.canReschedule) return null;
@@ -102,8 +108,8 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
 
       {dialog === 'reschedule' && (
         <Modal title="Reschedule appointment" onClose={close} wide>
-          <p className="muted">{appointment.patient?.name} – {summary}</p>
-          <SlotPicker serviceId={appointment.serviceId} value={slot} onChange={setSlot} excludeAppointmentId={appointment.id} />
+          <p className="muted">{appointment.patientName} – {summary} with {appointment.doctorName}</p>
+          <SlotPicker serviceId={appointment.serviceId} doctorId={appointment.doctorId} value={slot} onChange={setSlot} excludeAppointmentId={appointment.id} />
           <Alert>{error}</Alert>
           <div className="modal-actions">
             <button type="button" className="btn secondary" onClick={close} disabled={busy}>Go back</button>

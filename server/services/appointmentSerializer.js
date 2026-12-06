@@ -1,30 +1,57 @@
 const { manilaDate, manilaTime } = require('../utils/time');
 const { allowedNextStatuses, RESCHEDULABLE } = require('./statusRules');
+const { isClinicRole } = require('./permissions');
+const { feeStatus, currentPayment, refundDue, isHoldExpired } = require('./paymentRules');
 
-// Turns an Appointment (with patient + service loaded) into the JSON the frontend uses.
+// Turns an Appointment (with patient, doctor and service loaded) into the JSON the frontend uses.
 // Adds clinic-local date/time strings and the actions this viewer is allowed to take,
 // so the frontend never has to guess the rules.
 function serializeAppointment(appointment, viewer, settings, now = new Date()) {
   const a = appointment.toJSON();
   const start = new Date(a.startAt);
   const end = new Date(a.endAt);
-  const isStaff = viewer.role === 'staff' || viewer.role === 'admin';
+  const clinic = isClinicRole(viewer);
 
   const out = {
     ...a,
     date: manilaDate(start),
     startTime: manilaTime(start),
     endTime: manilaTime(end),
+    doctorName: a.doctor && a.doctor.doctorProfile ? a.doctor.doctorProfile.displayName : null,
+    patientName: a.patient ? a.patient.fullName : null,
     allowedStatuses: allowedNextStatuses({ appointment: a, role: viewer.role, settings, now }),
-    canReschedule: isStaff && RESCHEDULABLE.includes(a.status),
+    canReschedule: clinic && RESCHEDULABLE.includes(a.status),
   };
-  if (!isStaff) delete out.staffNotes; // clinic-only notes are hidden from patients
+  // Booking fee summary (the full payment list is only for the clinic).
+  const payments = a.payments || [];
+  const current = currentPayment(payments);
+  out.fee = {
+    status: feeStatus(payments), // paid | pending | refunded | none
+    amount: current ? current.amount : null,
+    method: current ? current.method : null,
+    paymentId: current ? current.id : null,
+    // A patient can pay online while the booking is on hold and the hold has not run out.
+    canPayOnline: a.status === 'pending' && Boolean(a.holdExpiresAt) && !isHoldExpired({ holdExpiresAt: a.holdExpiresAt, now }),
+    holdExpiresAt: a.holdExpiresAt,
+    refundDue: refundDue({ appointment: a, payments }),
+  };
+  if (!clinic) delete out.payments;
+  delete out.doctor; // only the display name is needed
+  if (!clinic) delete out.staffNotes; // front-desk notes are hidden from patients
   return out;
 }
 
 const appointmentIncludes = (models) => [
-  { model: models.User, as: 'patient', attributes: ['id', 'name', 'email', 'phone'] },
+  {
+    model: models.PatientRecord, as: 'patient',
+    attributes: ['id', 'fullName', 'birthDate', 'phone', 'userId', 'guardianName', 'guardianRelationship', 'guardianPhone', 'dependentAdult'],
+  },
+  {
+    model: models.User, as: 'doctor', attributes: ['id'],
+    include: [{ model: models.DoctorProfile, as: 'doctorProfile', attributes: ['displayName'] }],
+  },
   { model: models.Service, as: 'service', attributes: ['id', 'name', 'durationMinutes'] },
+  { model: models.Payment, as: 'payments', attributes: ['id', 'method', 'status', 'amount', 'reference', 'paidAt', 'refundedAt', 'createdAt'] },
 ];
 
 module.exports = { serializeAppointment, appointmentIncludes };

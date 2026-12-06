@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
+import Sidebar, { adminHome } from './components/Sidebar.jsx';
+import { useAuth } from './hooks/AuthContext.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Home from './pages/Home.jsx';
 import Login from './pages/Login.jsx';
@@ -8,46 +10,69 @@ import BookAppointment from './pages/patient/BookAppointment.jsx';
 import PatientDashboard from './pages/patient/PatientDashboard.jsx';
 import Profile from './pages/patient/Profile.jsx';
 import Notifications from './pages/patient/Notifications.jsx';
+import Family from './pages/patient/Family.jsx';
 import StaffDashboard from './pages/staff/StaffDashboard.jsx';
 import Appointments from './pages/staff/Appointments.jsx';
 import Patients from './pages/staff/Patients.jsx';
 import PatientDetail from './pages/staff/PatientDetail.jsx';
 import Services from './pages/admin/Services.jsx';
 import ClinicHours from './pages/admin/ClinicHours.jsx';
-import StaffAccounts from './pages/admin/StaffAccounts.jsx';
+import Accounts from './pages/admin/Accounts.jsx';
+import MySchedule from './pages/doctor/MySchedule.jsx';
+import PatientForm from './pages/PatientForm.jsx';
+import SignupQr from './pages/staff/SignupQr.jsx';
+import PaymentResult from './pages/patient/PaymentResult.jsx';
+import Payments from './pages/admin/Payments.jsx';
 
 const patientOnly = (el) => <ProtectedRoute roles={['patient']}>{el}</ProtectedRoute>;
-const staffOnly = (el) => <ProtectedRoute roles={['staff', 'admin']}>{el}</ProtectedRoute>;
-const adminOnly = (el) => <ProtectedRoute roles={['admin']}>{el}</ProtectedRoute>;
+const clinicOnly = (el) => <ProtectedRoute roles={['staff', 'doctor']}>{el}</ProtectedRoute>;
+const withPerm = (perm, el) => <ProtectedRoute perm={perm}>{el}</ProtectedRoute>;
+
+// Sends /admin to the first Administration page this user may open.
+function AdminHome() {
+  const { can } = useAuth();
+  return <Navigate to={adminHome(can)} replace />;
+}
 
 export default function App() {
+  const { user } = useAuth();
+  // Signed in: sidebar on the left, page on the right. Visitors: top bar above the page.
   return (
-    <>
+    <div className={user ? 'app-shell' : undefined}>
       <a href="#content" className="sr-only">Skip to content</a>
-      <Navbar />
-      <div id="content">
+      {user ? <Sidebar /> : <Navbar />}
+      <div id="content" className={user ? 'app-content' : undefined}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/patient-form" element={<PatientForm />} />
 
           <Route path="/book" element={patientOnly(<BookAppointment />)} />
           <Route path="/dashboard" element={patientOnly(<PatientDashboard />)} />
           <Route path="/profile" element={patientOnly(<Profile />)} />
           <Route path="/notifications" element={patientOnly(<Notifications />)} />
+          <Route path="/family" element={patientOnly(<Family />)} />
+          <Route path="/payment/success" element={patientOnly(<PaymentResult />)} />
+          <Route path="/payment/cancelled" element={patientOnly(<PaymentResult cancelled />)} />
 
-          <Route path="/staff" element={staffOnly(<StaffDashboard />)} />
-          <Route path="/staff/appointments" element={staffOnly(<Appointments />)} />
-          <Route path="/staff/patients" element={staffOnly(<Patients />)} />
-          <Route path="/staff/patients/:id" element={staffOnly(<PatientDetail />)} />
+          <Route path="/staff" element={clinicOnly(<StaffDashboard />)} />
+          <Route path="/staff/appointments" element={clinicOnly(<Appointments />)} />
+          <Route path="/staff/patients" element={clinicOnly(<Patients />)} />
+          <Route path="/staff/patients/qr" element={clinicOnly(<SignupQr />)} />
+          <Route path="/staff/patients/:id" element={clinicOnly(<PatientDetail />)} />
 
-          <Route path="/admin/services" element={adminOnly(<Services />)} />
-          <Route path="/admin/hours" element={adminOnly(<ClinicHours />)} />
-          <Route path="/admin/accounts" element={adminOnly(<StaffAccounts />)} />
+          <Route path="/doctor/schedule" element={withPerm('schedule.own', <MySchedule />)} />
+
+          <Route path="/admin" element={<ProtectedRoute roles={['staff', 'doctor']}><AdminHome /></ProtectedRoute>} />
+          <Route path="/admin/services" element={withPerm('services.manage', <Services />)} />
+          <Route path="/admin/hours" element={withPerm('clinic.settings', <ClinicHours />)} />
+          <Route path="/admin/payments" element={withPerm('reports.view', <Payments />)} />
+          <Route path="/admin/accounts" element={withPerm('accounts.manage', <Accounts />)} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
-    </>
+    </div>
   );
 }

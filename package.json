@@ -11,6 +11,7 @@
     "db:reset": "npm --prefix server run db:reset",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",
+    "dev:client:https": "npm --prefix client run dev:https",
     "test": "npm --prefix server test",
     "build": "npm --prefix client run build",
     "start": "npm --prefix server start",

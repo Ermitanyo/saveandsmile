@@ -1,5 +1,4 @@
 import { TextInput, Field } from './ui.jsx';
-import { ageFrom } from '../lib/format.js';
 
 // The clinic's paper patient form, in digital form.
 export const MEDICAL_OPTIONS = [
@@ -18,7 +17,7 @@ export const DENTAL_OPTIONS = [
 const CIVIL = ['single', 'married', 'widowed', 'separated', 'other'];
 
 export const emptyProfile = {
-  birthDate: '', civilStatus: '', occupation: '', address: '', telephone: '', officeAddress: '', officeTelephone: '',
+  civilStatus: '', occupation: '', address: '', telephone: '', officeAddress: '', officeTelephone: '',
   responsiblePerson: '', emergencyContactName: '', emergencyContactPhone: '', medicalHistory: [], medicalOther: '',
   medications: '', allergyFood: '', allergyDrug: '', hospitalizationNotes: '', physicianName: '', physicianContact: '',
   dentalHistory: [], gingivitisSeverity: '', lastDentalVisit: '',
@@ -54,8 +53,6 @@ export default function PatientInfoForm({ value, onChange, errors = {}, idPrefix
       <fieldset>
         <legend>Personal information</legend>
         <div className="form-grid">
-          <TextInput id={id('birthDate')} label="Birthday" type="date" value={value.birthDate} onChange={set('birthDate')} error={err('birthDate')}
-            hint={value.birthDate ? `Age: ${ageFrom(value.birthDate)}` : undefined} />
           <Field id={id('civilStatus')} label="Civil status" error={err('civilStatus')}>
             <select id={id('civilStatus')} value={value.civilStatus} onChange={(e) => set('civilStatus')(e.target.value)}>
               <option value="">Select…</option>

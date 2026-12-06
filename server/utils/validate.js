@@ -83,13 +83,13 @@ class Validator {
     return this;
   }
 
-  boolean(field, { required = false } = {}) {
+  boolean(field, { label = field, required = false } = {}) {
     const raw = this.body[field];
     if (raw === undefined) {
-      if (required) this.fail(field, `${field} is required`);
+      if (required) this.fail(field, `${label} is required`);
       return this;
     }
-    if (typeof raw !== 'boolean') this.fail(field, `${field} must be true or false`);
+    if (typeof raw !== 'boolean') this.fail(field, `Please choose yes or no for ${label}`);
     else this.data[field] = raw;
     return this;
   }
@@ -101,7 +101,7 @@ class Validator {
       else this.data[field] = null;
       return this;
     }
-    if (!isValidDateStr(raw)) this.fail(field, `${label} must be a valid date (YYYY-MM-DD)`);
+    if (!isValidDateStr(raw)) this.fail(field, `Please enter a valid ${label.toLowerCase()}`);
     else this.data[field] = raw;
     return this;
   }
@@ -113,25 +113,25 @@ class Validator {
       else this.data[field] = null;
       return this;
     }
-    if (!isValidTimeStr(raw)) this.fail(field, `${label} must be a valid time (HH:MM)`);
+    if (!isValidTimeStr(raw)) this.fail(field, `Please choose a valid ${label.toLowerCase()}`);
     else this.data[field] = raw;
     return this;
   }
 
-  oneOf(field, allowed, { required = true } = {}) {
+  oneOf(field, allowed, { label = field, required = true } = {}) {
     const raw = this.body[field];
     if (raw === undefined || raw === null || raw === '') {
-      if (required) this.fail(field, `${field} is required`);
+      if (required) this.fail(field, `${label} is required`);
       return this;
     }
-    if (!allowed.includes(raw)) this.fail(field, `${field} must be one of: ${allowed.join(', ')}`);
+    if (!allowed.includes(raw)) this.fail(field, `Please choose a valid ${label}`);
     else this.data[field] = raw;
     return this;
   }
 
   done() {
     if (Object.keys(this.errors).length > 0) {
-      throw new AppError(400, 'Please fix the highlighted fields', 'VALIDATION_ERROR', this.errors);
+      throw new AppError(400, 'Please correct the highlighted fields and try again.', 'VALIDATION_ERROR', this.errors);
     }
     return this.data;
   }
@@ -139,9 +139,9 @@ class Validator {
 
 // Route params like /:id must be positive whole numbers.
 function parseId(raw, label = 'ID') {
-  if (!/^\d{1,10}$/.test(String(raw))) throw new AppError(400, `Invalid ${label}`, 'INVALID_ID');
+  if (!/^\d{1,10}$/.test(String(raw))) throw new AppError(400, `The ${label} in the link is not valid.`, 'INVALID_ID');
   const n = Number(raw);
-  if (n < 1 || n > 2147483647) throw new AppError(400, `Invalid ${label}`, 'INVALID_ID');
+  if (n < 1 || n > 2147483647) throw new AppError(400, `The ${label} in the link is not valid.`, 'INVALID_ID');
   return n;
 }
 

@@ -17,7 +17,10 @@ const sequelize = new Sequelize(config.db.name, config.db.user, config.db.passwo
   host: config.db.host,
   port: config.db.port,
   dialect: 'postgres',
-  dialectOptions: sslOptions(),
+  // Give up on an unreachable database after 15 seconds, so users get a clear
+  // "temporarily unavailable" message instead of a page that loads forever.
+  dialectOptions: { ...sslOptions(), connectionTimeoutMillis: 15000 },
+  pool: { max: 5, min: 0, acquire: 20000, idle: 10000 },
   logging: false,
 });
 
