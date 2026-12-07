@@ -635,3 +635,10 @@ fieldset.readonly-form:disabled select:has(option[value=""]:checked) { color: tr
 .mg-day.clickable:hover { background-color: rgba(0,0,0,.02); }
 .kind-switch { margin-bottom: 14px; }
 .seg button:disabled { opacity: .45; cursor: not-allowed; }
+.verify-box { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.verify-box p, .verify-box ul { margin: 6px 0; }
+/* Required fields get a red star after the label */
+.field:has(input:required, select:required) > label::after { content: ' *'; color: var(--danger); }
+.field-error { color: var(--danger); font-size: 0.82rem; margin: 4px 0; }
+.none-check { grid-column: 1 / -1; border-top: 1px dashed var(--line); padding-top: 6px; }
+.slot-chosen { margin: 10px 0 0; font-size: 0.9rem; }

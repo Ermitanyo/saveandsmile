@@ -185,14 +185,21 @@ async function seedDemo() {
 
   const { record: juan } = await ensurePatientAccount({
     name: 'Juan Dela Cruz', email: 'patient@saveandsmile.test', password: 'Patient12345', phone: '09170000003',
-    record: { birthDate: '1990-04-12', sex: 'male', address: 'Sample Street, Talisay City', allergyDrug: 'Penicillin', medicalHistory: ['allergy', 'hypertension'] },
+    // A complete patient information form (required before booking online)
+    record: {
+      birthDate: '1990-04-12', sex: 'male', address: 'Sample Street, Talisay City', allergyDrug: 'Penicillin', medicalHistory: ['allergy', 'hypertension'],
+      emergencyContactName: 'Rosa Dela Cruz', emergencyContactPhone: '09170000013', medications: 'Losartan 50 mg',
+    },
   });
 
   // A parent with an account and her 8-year-old daughter (a minor: no login of her own).
   // The guardian link is not verified yet: staff verify it at the first visit.
   const { user: ana } = await ensurePatientAccount({
     name: 'Ana Reyes', email: 'guardian@saveandsmile.test', password: 'Guardian12345', phone: '09170000006',
-    record: { birthDate: '1988-07-21', sex: 'female', address: 'Sample Street, Talisay City' },
+    record: {
+      birthDate: '1988-07-21', sex: 'female', address: 'Sample Street, Talisay City', medicalHistory: ['none'],
+      allergyDrug: 'None', medications: 'None', emergencyContactName: 'Ramon Reyes', emergencyContactPhone: '09170000016',
+    },
   });
   let mia = await PatientRecord.findOne({ where: { fullName: 'Mia Reyes' } });
   if (!mia) {
@@ -200,7 +207,8 @@ async function seedDemo() {
     mia = await PatientRecord.create({
       fullName: 'Mia Reyes', birthDate: eightYearsAgo, sex: 'female', phone: ana.phone,
       guardianName: ana.name, guardianRelationship: 'mother', guardianPhone: ana.phone,
-      allergyFood: 'Peanuts', medicalHistory: ['allergy'], privacyConsent: true, privacyConsentAt: new Date(), createdById: ana.id,
+      allergyFood: 'Peanuts', medicalHistory: ['allergy'], allergyDrug: 'None', medications: 'None',
+      address: 'Sample Street, Talisay City', emergencyContactName: ana.name, emergencyContactPhone: ana.phone, privacyConsent: true, privacyConsentAt: new Date(), createdById: ana.id,
     });
     await Guardianship.create({ accountUserId: ana.id, patientRecordId: mia.id, relationship: 'mother', isPrimary: true });
   }

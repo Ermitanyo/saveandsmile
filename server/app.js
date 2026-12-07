@@ -19,7 +19,11 @@ if (config.nodeEnv === 'production') app.set('trust proxy', 1);
 const supabaseOrigins = config.supabase.url ? [config.supabase.url, config.supabase.url.replace(/^https:/, 'wss:')] : [];
 app.use(helmet({
   contentSecurityPolicy: {
-    directives: { connectSrc: ["'self'", ...supabaseOrigins] },
+    directives: {
+      connectSrc: ["'self'", ...supabaseOrigins],
+      // The QR scanner (Scan check-in) reads the camera in a background worker it creates from a blob: address.
+      workerSrc: ["'self'", 'blob:'],
+    },
   },
 }));
 // Only the React app's address may call the API from a browser (the login token is sent in a header).

@@ -18,7 +18,7 @@ function Item({ label, children, wide }) {
 // The patient's record laid out like the clinic's paper form, for reading.
 // Editing uses PatientIdentityFields + PatientInfoForm instead.
 export default function PatientRecordView({ record, isMinor }) {
-  const medical = record.medicalHistory || [];
+  const medical = (record.medicalHistory || []).filter((k) => k !== 'none'); // 'none' = answered "None of these"
   const dental = record.dentalHistory || [];
   const allergies = [record.allergyFood && `Food: ${record.allergyFood}`, record.allergyDrug && `Drug: ${record.allergyDrug}`].filter(Boolean);
 
@@ -51,7 +51,7 @@ export default function PatientRecordView({ record, isMinor }) {
       <section className="rv-section">
         <h3>Medical history</h3>
         {medical.length === 0
-          ? <p className="muted small">No conditions ticked.</p>
+          ? <p className="muted small">{(record.medicalHistory || []).includes('none') ? 'None of the listed conditions.' : 'Not answered yet.'}</p>
           : <div className="rv-chips">{medical.map((k) => <span key={k} className="chip alert-chip">{labelOf(MEDICAL_OPTIONS, k)}</span>)}</div>}
         <dl className="rv-grid">
           <Item label="Other conditions">{record.medicalOther}</Item>

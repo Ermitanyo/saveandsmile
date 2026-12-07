@@ -6,6 +6,7 @@ const MEDICAL_HISTORY = [
   'hospitalization', 'cns_disorder', 'cvs_disorder', 'lung_respiratory', 'thyroid_gland', 'gi_disorder',
   'gut_disorder', 'hepatitis_liver', 'heart_disease', 'blood_dyscrasias', 'hypertension', 'pregnancy',
   'syncope', 'diabetes', 'medication', 'allergy', 'others',
+  'none', // "None of these": the patient answered and nothing applies
 ];
 const DENTAL_HISTORY = [
   'extraction', 'anesthesia_reaction', 'complication', 'swelling', 'stain', 'plaque', 'calculus',

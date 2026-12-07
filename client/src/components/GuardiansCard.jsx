@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { api } from '../services/api.js';
 import { fmtDateTimeFromIso } from '../lib/format.js';
-import { Alert, ConfirmDialog, Field } from './ui.jsx';
+import { Alert, ConfirmDialog, Field, Modal } from './ui.jsx';
+
+const RELATIONSHIPS = ['mother', 'father', 'legal guardian', 'grandparent', 'sibling', 'other relative'];
 
 // Guardian accounts linked to a patient record. Staff and doctors verify a guardian after seeing
 // an ID or birth certificate, and can re-enable booking after the patient turns 18 (with consent).
@@ -10,6 +12,8 @@ export default function GuardiansCard({ patientId, guardians, isMinor, onChanged
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [linking, setLinking] = useState(false);
+  const [link, setLink] = useState({ email: '', relationship: 'mother' });
 
   const call = async (fn, msg) => {
     setBusy(true);
@@ -29,7 +33,10 @@ export default function GuardiansCard({ patientId, guardians, isMinor, onChanged
 
   return (
     <section className="card">
-      <div className="card-title"><h2>Guardians</h2></div>
+      <div className="card-title">
+        <h2>Guardians</h2>
+        <button type="button" className="btn secondary small" onClick={() => { setError(''); setLinking(true); }}>+ Link a parent&apos;s account</button>
+      </div>
       {guardians.length === 0 && <p className="muted">No guardian accounts linked.</p>}
       <Alert>{error}</Alert>
       {guardians.map((g) => (
@@ -60,6 +67,29 @@ export default function GuardiansCard({ patientId, guardians, isMinor, onChanged
           </div>
         </div>
       ))}
+      {linking && (
+        <Modal title="Link a parent's or guardian's account" onClose={() => setLinking(false)}>
+          <p className="muted small">The parent must already have an online account. Link them only after seeing their ID and the patient&apos;s birth certificate (or a parent&apos;s authorization letter). The link is saved as verified.</p>
+          <div className="stack">
+            <Field id="gl-email" label="Their account email">
+              <input id="gl-email" type="email" value={link.email} onChange={(e) => setLink({ ...link, email: e.target.value })} />
+            </Field>
+            <Field id="gl-rel" label="They are the patient's…">
+              <select id="gl-rel" value={link.relationship} onChange={(e) => setLink({ ...link, relationship: e.target.value })}>
+                {RELATIONSHIPS.map((r) => <option key={r} value={r}>{r[0].toUpperCase() + r.slice(1)}</option>)}
+              </select>
+            </Field>
+            <Alert>{error}</Alert>
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn secondary" onClick={() => setLinking(false)} disabled={busy}>Cancel</button>
+            <button type="button" className="btn" disabled={busy || !link.email.trim()}
+              onClick={() => call(async () => { await api.post(`/patients/${patientId}/guardians`, link); setLinking(false); setLink({ email: '', relationship: 'mother' }); }, 'Account linked')}>
+              {busy ? 'Linking…' : 'Link account'}
+            </button>
+          </div>
+        </Modal>
+      )}
       {verifying && (
         <ConfirmDialog title="Verify guardian?" confirmLabel="Yes, verified" busy={busy}
           message={`Confirm you have seen a document showing ${verifying.account?.name} is the ${verifying.relationship} or legal guardian.`}

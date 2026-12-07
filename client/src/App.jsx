@@ -68,8 +68,8 @@ export default function App() {
           <Route path="/staff/appointments" element={clinicOnly(<Appointments />)} />
           <Route path="/staff/patients" element={clinicOnly(<Patients />)} />
           <Route path="/staff/check-in" element={withPerm('appointments.manage', <ScanCheckin />)} />
-          {/* Old addresses: walk-ins are now a tab in Appointments; doctor schedules are in Administration. */}
-          <Route path="/staff/walk-in" element={<Navigate to="/staff/appointments" state={{ tab: 'walkins' }} replace />} />
+          {/* Old addresses: walk-ins are now in Appointments (+ New booking → Walk-in); doctor schedules are in Administration. */}
+          <Route path="/staff/walk-in" element={<Navigate to="/staff/appointments" replace />} />
           <Route path="/staff/doctor-schedules" element={<Navigate to="/admin/doctor-schedules" replace />} />
           <Route path="/staff/patients/qr" element={clinicOnly(<SignupQr />)} />
           <Route path="/staff/patients/:id" element={clinicOnly(<PatientDetail />)} />

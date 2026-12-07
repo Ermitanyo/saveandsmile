@@ -45,8 +45,8 @@ export default function Profile() {
 
   return (
     <main className="container page">
-      <div className="page-header"><div><h1>My profile</h1><p>Your information helps the clinic prepare for your visit. Everything here is optional except your name and mobile number.</p></div></div>
-      {location.state && location.state.welcome && <Alert type="success">Welcome! Your account is ready. You can fill in your details now or <Link to="/book">book an appointment</Link> right away.</Alert>}
+      <div className="page-header"><div><h1>My profile</h1><p>Your information helps the clinic prepare for your visit. Fields with * are needed before you can book online.</p></div></div>
+      {location.state && location.state.welcome && <Alert type="success">Welcome! Your account is ready. Please fill in the patient information form below; it is needed before you <Link to="/book">book an appointment</Link>.</Alert>}
       <form onSubmit={submit} noValidate>
         <fieldset>
           <legend>Account</legend>
@@ -56,7 +56,7 @@ export default function Profile() {
             <TextInput id="acc-email" label="Email (cannot be changed)" value={user.email} onChange={() => {}} readOnly />
           </div>
         </fieldset>
-        <PatientInfoForm value={profile} onChange={setProfile} errors={errors} idPrefix="me" />
+        <PatientInfoForm value={profile} onChange={setProfile} errors={errors} idPrefix="me" required />
         <Alert>{message}</Alert>
         {saved && <Alert type="success">Profile saved.</Alert>}
         <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button>

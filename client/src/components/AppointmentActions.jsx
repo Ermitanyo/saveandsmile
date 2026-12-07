@@ -113,13 +113,14 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
   const [cancelType, setCancelType] = useState('');
   const [category, setCategory] = useState('');
   const [guardianPresent, setGuardianPresent] = useState(false);
+  const [guardianVerified, setGuardianVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [slot, setSlot] = useState({ date: '', startTime: '' });
 
   const allowed = appointment.allowedStatuses || [];
   const close = () => {
-    setDialog(null); setReason(''); setCancelType(''); setCategory(''); setGuardianPresent(false); setError(''); setSlot({ date: '', startTime: '' });
+    setDialog(null); setReason(''); setCancelType(''); setCategory(''); setGuardianPresent(false); setGuardianVerified(false); setError(''); setSlot({ date: '', startTime: '' });
   };
 
   const run = async (fn, message) => {
@@ -142,7 +143,8 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
     reason: reason || undefined,
     cancelType: status === 'cancelled' && appointment.status !== 'pending' ? cancelType : undefined,
     guardianPresent: status === 'arrived' && guardianPresent ? true : undefined,
-  }), 'Appointment updated');
+    guardianVerified: status === 'arrived' && guardianVerified ? true : undefined,
+  }), status === 'arrived' && guardianVerified ? 'Checked in, and the guardian is now verified' : 'Appointment updated');
 
   const reschedule = () => run(
     () => api.patch(`/appointments/${appointment.id}/reschedule`, { date: slot.date, startTime: slot.startTime }),
@@ -184,6 +186,7 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
   const confirmBlocked = dialog && dialog.status && (
     (dialog.status === 'cancelled' && (!reason.trim() || (appointment.status !== 'pending' && !cancelType)))
     || (dialog.status === 'no_show' && !appointment.callCount)
+    || (dialog.status === 'arrived' && appointment.needsGuardianVerification && !guardianVerified)
   );
   const movesLeft = 2 - (appointment.patientRescheduleCount || 0);
 
@@ -225,6 +228,21 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
               {appointment.patientName} is a minor: a parent or guardian is here with them
               {appointment.patient?.guardianName ? ` (${appointment.patient.guardianName})` : ''}.
             </label>
+          )}
+          {dialog.status === 'arrived' && appointment.needsGuardianVerification && (
+            <div className="verify-box">
+              <strong>First visit with this guardian: verify them</strong>
+              <p className="small">This child was booked online by their {appointment.bookingGuardianRelationship}, who the clinic has not verified yet. Ask for:</p>
+              <ul className="small">
+                <li>the guardian&apos;s valid ID, and</li>
+                <li>the child&apos;s birth certificate{appointment.needsAuthorizationLetter ? ', plus a signed authorization letter from a parent (they are not the parent)' : ''}.</li>
+              </ul>
+              <label className="check">
+                <input type="checkbox" checked={guardianVerified} onChange={(e) => setGuardianVerified(e.target.checked)} />
+                I checked the documents: they may book and bring this child.
+              </label>
+              <p className="muted small">No documents? Do not check the child in. The parent can come back with them.</p>
+            </div>
           )}
           {dialog.status === 'no_show' && !appointment.callCount && (
             <Alert type="warn">Call the patient first and log the call (even if nobody answers). Then you can record the no-show.</Alert>

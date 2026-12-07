@@ -1,5 +1,7 @@
+const { Op } = require('sequelize');
 // "My family": a patient account (parent or legal guardian, 18+) manages the records of
-// their dependents (minors). Each link starts unverified until staff see an ID or birth certificate.
+// their dependents (minors). Each link starts unverified; the clinic verifies it at the child's
+// first check-in (see services/guardianRules.js for the full policy).
 const { sequelize, PatientRecord, Guardianship } = require('../models');
 const AppError = require('../utils/AppError');
 const asyncHandler = require('../utils/asyncHandler');
@@ -10,6 +12,7 @@ const { manilaDate } = require('../utils/time');
 const { accessibleRecords, loadRecordFor } = require('../services/patientAccess');
 const { ageOn, isMinor, canBookFor } = require('../services/ageRules');
 const { audit } = require('../services/auditService');
+const { checkNewDependent, missingProfileFields, NEEDS_AUTHORIZATION } = require('../services/guardianRules');
 
 const RELATIONSHIPS = ['mother', 'father', 'legal guardian', 'grandparent', 'sibling', 'other relative'];
 
@@ -26,6 +29,9 @@ function shapeEntry({ record, relation, guardianship }, today) {
     } : null,
     canBook: eligibility.ok,
     cannotBookReason: eligibility.ok ? null : eligibility.message,
+    // Required parts of the patient information form that are still empty (needed before booking).
+    profileMissing: missingProfileFields(record).map((m) => m.label),
+    needsAuthorizationLetter: Boolean(guardianship && NEEDS_AUTHORIZATION.includes(guardianship.relationship)),
   };
 }
 
@@ -40,20 +46,37 @@ exports.list = asyncHandler(async (req, res) => {
 exports.addDependent = asyncHandler(async (req, res) => {
   const v = new Validator(req.body);
   v.string('fullName', { label: 'Full name', min: 2, max: 120 }).date('birthDate', { label: 'Birth date' })
-    .oneOf('relationship', RELATIONSHIPS);
-  if (req.body && req.body.sex) v.oneOf('sex', ['female', 'male', 'other']);
-  const today = manilaDate(new Date());
-  if (v.data.birthDate && v.data.birthDate > today) v.fail('birthDate', 'Birth date cannot be in the future');
-  if (v.data.birthDate && v.data.birthDate <= today && !isMinor(v.data.birthDate, today)) {
-    v.fail('birthDate', 'Family members you add must be under 18. Adults create their own account (the clinic can help if they need assistance).');
-  }
+    .oneOf('relationship', RELATIONSHIPS).oneOf('sex', ['female', 'male', 'other']);
   const data = v.done();
+  const today = manilaDate(new Date());
   const profile = req.body.profile && typeof req.body.profile === 'object' ? parseProfile(req.body.profile) : {};
+
+  // The patient information form is required, like for the account holder.
+  const missing = missingProfileFields(profile);
+  if (missing.length) {
+    throw new AppError(400, `Please complete the patient information form: ${missing.map((m) => m.label.split(' (')[0].toLowerCase()).join(', ')}.`, 'VALIDATION_ERROR',
+      Object.fromEntries(missing.map((m) => [m.field, 'Required'])));
+  }
+  // Who may be added (guardianRules.js): children only, plausible ages, no duplicates, at most 10.
+  const fullName = data.fullName.trim().replace(/\s+/g, ' ');
+  const [own, existingCount, duplicate] = await Promise.all([
+    PatientRecord.findOne({ where: { userId: req.user.id }, attributes: ['birthDate'] }),
+    Guardianship.count({ where: { accountUserId: req.user.id, active: true } }),
+    PatientRecord.findOne({
+      where: { birthDate: data.birthDate, [Op.and]: sequelize.where(sequelize.fn('lower', sequelize.col('fullName')), fullName.toLowerCase()) },
+      attributes: ['id'],
+    }),
+  ]);
+  const check = checkNewDependent({
+    guardianBirthDate: own && own.birthDate, childBirthDate: data.birthDate, relationship: data.relationship,
+    existingCount, duplicate: Boolean(duplicate), today,
+  });
+  if (!check.ok) throw new AppError(check.code === 'ALREADY_REGISTERED' ? 409 : 400, check.message, check.code, check.field ? { [check.field]: check.message } : undefined);
 
   const result = await sequelize.transaction(async (transaction) => {
     const record = await PatientRecord.create({
       ...profile,
-      fullName: data.fullName, birthDate: data.birthDate, sex: data.sex || null,
+      fullName, birthDate: data.birthDate, sex: data.sex,
       // Who brings the child: the account holder
       guardianName: req.user.name, guardianRelationship: data.relationship, guardianPhone: req.user.phone,
       phone: req.user.phone,
@@ -66,8 +89,9 @@ exports.addDependent = asyncHandler(async (req, res) => {
     await audit({ actor: req.user, action: 'guardian.add_dependent', entity: 'PatientRecord', entityId: record.id, summary: `Guardian added a dependent (${data.relationship}), unverified`, transaction });
     return { record, guardianship: link };
   });
+  const letter = NEEDS_AUTHORIZATION.includes(data.relationship) ? ', plus a signed authorization letter from a parent' : '';
   return created(res, shapeEntry({ ...result, relation: 'guardian' }, today),
-    'Family member added. Please bring an ID or birth certificate on the first visit so the clinic can verify you as the guardian.');
+    `Family member added. On the first visit, bring your ID and ${fullName}'s birth certificate${letter} so the clinic can verify you.`);
 });
 
 // PUT /api/family/:recordId  { fullName?, birthDate?, sex?, profile? }  (dependents only; own record is on My Profile)
