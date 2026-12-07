@@ -9,7 +9,7 @@ import AppointmentRow from '../../components/AppointmentRow.jsx';
 import SlotPicker from '../../components/SlotPicker.jsx';
 import PatientPicker from '../../components/PatientPicker.jsx';
 import AppointmentCalendar from '../../components/calendar/AppointmentCalendar.jsx';
-import WalkIn, { WalkInForm } from './WalkIn.jsx';
+import WaitList, { WalkInForm } from './WalkIn.jsx';
 import { useAuth } from '../../hooks/AuthContext.jsx';
 
 // Default list: every status except expired (unpaid bookings that ran out of time).
@@ -19,11 +19,12 @@ const ACTIVE = ['pending', 'confirmed', 'rescheduled', 'arrived', 'in_progress',
 // "+ New booking" (or a click on the calendar). Two kinds:
 //   Phone booking: a patient who called, any date; confirmed straight away.
 //   Walk-in: a patient at the desk, today only; the doctor approves it (or it goes on the wait list if full).
-// initial = { date, doctorId } from the calendar spot that was clicked (both optional).
+// initial = { date, doctorId } from the calendar spot that was clicked (both optional),
+// or { entry } from "Book now" on the wait list (opens as a walk-in).
 function NewBookingModal({ initial = {}, onClose, onBooked }) {
   const today = todayManila();
   const walkInAllowed = !initial.date || initial.date === today;
-  const [kind, setKind] = useState('phone');
+  const [kind, setKind] = useState(initial.entry ? 'walkin' : 'phone');
   return (
     <Modal title="New booking" onClose={onClose} wide>
       <div className="seg kind-switch" role="tablist" aria-label="Kind of booking">
@@ -39,7 +40,7 @@ function NewBookingModal({ initial = {}, onClose, onBooked }) {
       {kind === 'walkin' && (
         <>
           <p className="muted small">A patient at the desk right now. Pick the doctor to see if they still have free time today. If there is room, the walk-in is sent to the doctor for approval; if they are full, add the patient to the wait list.</p>
-          <WalkInForm doctorId={initial.doctorId} onSaved={onBooked} onCancel={onClose} />
+          <WalkInForm entry={initial.entry || null} doctorId={initial.doctorId} onSaved={onBooked} onCancel={onClose} />
         </>
       )}
     </Modal>
@@ -121,8 +122,8 @@ export default function Appointments() {
   const [applied, setApplied] = useState(filters);
   const [showNew, setShowNew] = useState(null); // null = closed, otherwise { date, doctorId } to start from
   // Calendar board by default; the list keeps search and status filters. A dashboard link with a
-  // status filter (e.g. "pending") opens the list; the old Walk-ins address opens that tab.
-  const [tab, setTab] = useState(location.state?.tab || (location.state?.status ? 'list' : 'calendar'));
+  // status filter (e.g. "pending") opens the list.
+  const [tab, setTab] = useState(location.state?.status ? 'list' : 'calendar');
   const [calendarKey, setCalendarKey] = useState(0); // bumped after a new booking to reload the board
   const [toast, notify] = useToast();
 
@@ -143,17 +144,16 @@ export default function Appointments() {
         <div className="seg" role="tablist" aria-label="View">
           <button type="button" role="tab" aria-selected={tab === 'calendar'} aria-pressed={tab === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
           <button type="button" role="tab" aria-selected={tab === 'list'} aria-pressed={tab === 'list'} onClick={() => setTab('list')}>List &amp; search</button>
-          {can('appointments.manage') && (
-            <button type="button" role="tab" aria-selected={tab === 'walkins'} aria-pressed={tab === 'walkins'} onClick={() => setTab('walkins')}>Walk-ins</button>
-          )}
         </div>
       </div>
 
-      {tab === 'walkins' && <WalkIn />}
-
       {tab === 'calendar' && <AppointmentCalendar refreshKey={calendarKey} doctors={doctors.data} notify={notify} actionLabel="+ New booking" onAction={() => setShowNew({})}
         onEmptyClick={(date, doctorId) => setShowNew({ date, doctorId })}
-        hint="Click an empty spot on any day (Day, Week or Month) to book for that day. Day view also fills in the doctor of that column." />}
+        hint="Click an empty spot on any day (Day, Week or Month) to book for that day. Day view also fills in the doctor of that column. Walk-ins: + New booking → Walk-in (today)." />}
+
+      {tab === 'calendar' && can('appointments.manage') && (
+        <WaitList refreshKey={calendarKey} notify={notify} onBook={(entry) => setShowNew({ entry, doctorId: entry.doctorId })} />
+      )}
 
       {tab === 'list' && (<>
       <div className="row" style={{ justifyContent: 'flex-end' }}>

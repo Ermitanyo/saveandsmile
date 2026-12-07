@@ -93,7 +93,9 @@ export default function SlotPicker({ serviceId, doctorId, value, onChange, exclu
         {selectedDate && !loadingSlots && slots.length === 0 && <p className="muted">No times left on {fmtDate(selectedDate)}. Please pick another date.</p>}
         {selectedDate && !loadingSlots && slots.length > 0 && (
           <>
-            <p className="muted small">{fmtDate(selectedDate)} (Philippine time)</p>
+            <p className="muted small">
+              {fmtDate(selectedDate)} (Philippine time) · Start times; this service takes {minutes(slots[0].endTime) - minutes(slots[0].startTime)} minutes.
+            </p>
             <div className="slot-scroll">
               {PARTS.map(([label, from, to]) => {
                 const part = slots.filter((s) => minutes(s.startTime) >= from && minutes(s.startTime) < to);
@@ -116,6 +118,9 @@ export default function SlotPicker({ serviceId, doctorId, value, onChange, exclu
                 );
               })}
             </div>
+            {value?.startTime && slots.find((s) => s.startTime === value.startTime) && (
+              <p className="slot-chosen">Your visit: <strong>{fmtTime(value.startTime)} – {fmtTime(slots.find((s) => s.startTime === value.startTime).endTime)}</strong></p>
+            )}
           </>
         )}
       </div>

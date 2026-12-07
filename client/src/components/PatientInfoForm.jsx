@@ -38,15 +38,25 @@ export const formToProfile = (f) => {
   return out;
 };
 
-export default function PatientInfoForm({ value, onChange, errors = {}, idPrefix = 'pf' }) {
+// The fields needed before booking online (same list as the server's guardianRules.REQUIRED_PROFILE;
+// sex is asked with the name and birth date).
+export const REQUIRED_FIELDS = ['address', 'emergencyContactName', 'emergencyContactPhone', 'medicalHistory', 'allergyDrug', 'medications'];
+
+// required = mark the fields needed before booking (patients and guardians). Staff can save a partial form.
+export default function PatientInfoForm({ value, onChange, errors = {}, idPrefix = 'pf', required = false }) {
   const set = (field) => (v) => onChange({ ...value, [field]: v });
   const toggle = (field, key) => (e) => {
     const list = new Set(value[field]);
     if (e.target.checked) list.add(key); else list.delete(key);
+    if (field === 'medicalHistory' && e.target.checked) {
+      // "None of these" and the conditions exclude each other.
+      if (key === 'none') { list.clear(); list.add('none'); } else list.delete('none');
+    }
     onChange({ ...value, [field]: [...list] });
   };
   const id = (n) => `${idPrefix}-${n}`;
   const err = (n) => errors[n];
+  const req = (n) => required && REQUIRED_FIELDS.includes(n);
 
   return (
     <>
@@ -60,31 +70,35 @@ export default function PatientInfoForm({ value, onChange, errors = {}, idPrefix
             </select>
           </Field>
           <TextInput id={id('occupation')} label="Occupation" value={value.occupation} onChange={set('occupation')} error={err('occupation')} />
-          <TextInput id={id('address')} label="Home address" value={value.address} onChange={set('address')} error={err('address')} />
+          <TextInput id={id('address')} label="Home address" value={value.address} onChange={set('address')} error={err('address')} required={req('address')} />
           <TextInput id={id('telephone')} label="Telephone" type="tel" value={value.telephone} onChange={set('telephone')} error={err('telephone')} />
           <TextInput id={id('officeAddress')} label="Office address" value={value.officeAddress} onChange={set('officeAddress')} error={err('officeAddress')} />
           <TextInput id={id('officeTelephone')} label="Office telephone" type="tel" value={value.officeTelephone} onChange={set('officeTelephone')} error={err('officeTelephone')} />
           <TextInput id={id('responsiblePerson')} label="Person responsible for payment" value={value.responsiblePerson} onChange={set('responsiblePerson')} error={err('responsiblePerson')} />
-          <TextInput id={id('emergencyContactName')} label="In case of emergency, contact" value={value.emergencyContactName} onChange={set('emergencyContactName')} error={err('emergencyContactName')} />
-          <TextInput id={id('emergencyContactPhone')} label="Emergency contact number" type="tel" value={value.emergencyContactPhone} onChange={set('emergencyContactPhone')} error={err('emergencyContactPhone')} />
+          <TextInput id={id('emergencyContactName')} label="In case of emergency, contact" value={value.emergencyContactName} onChange={set('emergencyContactName')} error={err('emergencyContactName')} required={req('emergencyContactName')} />
+          <TextInput id={id('emergencyContactPhone')} label="Emergency contact number" type="tel" value={value.emergencyContactPhone} onChange={set('emergencyContactPhone')} error={err('emergencyContactPhone')} required={req('emergencyContactPhone')} />
         </div>
       </fieldset>
 
       <fieldset>
         <legend>Medical history</legend>
-        <p className="muted small">Tick anything that applies. This helps the dentist prepare for your visit.</p>
+        <p className="muted small">Tick anything that applies{required ? ', or "None of these"' : ''}. This helps the dentist prepare for the visit.</p>
+        {err('medicalHistory') && <p className="field-error" role="alert">Tick the conditions that apply, or &quot;None of these&quot;.</p>}
         <div className="checks" role="group" aria-label="Medical history">
           {MEDICAL_OPTIONS.map(([key, label]) => (
             <label key={key} className="check">
               <input type="checkbox" checked={value.medicalHistory.includes(key)} onChange={toggle('medicalHistory', key)} /> {label}
             </label>
           ))}
+          <label className="check none-check">
+            <input type="checkbox" checked={value.medicalHistory.includes('none')} onChange={toggle('medicalHistory', 'none')} /> <strong>None of these</strong>
+          </label>
         </div>
         <div className="form-grid" style={{ marginTop: 14 }}>
           <TextInput id={id('medicalOther')} label="Other conditions" value={value.medicalOther} onChange={set('medicalOther')} error={err('medicalOther')} />
-          <TextInput id={id('medications')} label="Medication you take" value={value.medications} onChange={set('medications')} error={err('medications')} />
+          <TextInput id={id('medications')} label="Medication taken" value={value.medications} onChange={set('medications')} error={err('medications')} required={req('medications')} hint={required ? 'Write "None" if none.' : undefined} />
           <TextInput id={id('allergyFood')} label="Food allergy" value={value.allergyFood} onChange={set('allergyFood')} error={err('allergyFood')} />
-          <TextInput id={id('allergyDrug')} label="Drug allergy" value={value.allergyDrug} onChange={set('allergyDrug')} error={err('allergyDrug')} />
+          <TextInput id={id('allergyDrug')} label="Drug allergy" value={value.allergyDrug} onChange={set('allergyDrug')} error={err('allergyDrug')} required={req('allergyDrug')} hint={required ? 'Write "None" if none.' : undefined} />
           <TextInput id={id('hospitalizationNotes')} label="Hospitalization (date and reason)" value={value.hospitalizationNotes} onChange={set('hospitalizationNotes')} error={err('hospitalizationNotes')} />
           <TextInput id={id('physicianName')} label="Attending physician" value={value.physicianName} onChange={set('physicianName')} error={err('physicianName')} />
           <TextInput id={id('physicianContact')} label="Physician contact / address" value={value.physicianContact} onChange={set('physicianContact')} error={err('physicianContact')} />

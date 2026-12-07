@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, qs } from '../../services/api.js';
 import { useAsync } from '../../hooks/useAsync.js';
-import { useToast } from '../../hooks/useToast.js';
 import { fmtTime, todayManila } from '../../lib/format.js';
-import { Alert, Empty, Field, Spinner, Toast } from '../../components/ui.jsx';
+import { Alert, Field, Spinner } from '../../components/ui.jsx';
 import PatientPicker from '../../components/PatientPicker.jsx';
 
 const EMPTY = { patient: null, serviceId: '', doctorId: '', startTime: '', notes: '', doctorAgreed: false, guardianPresent: false, isEmergency: false };
@@ -20,7 +19,7 @@ function isMinor(birthDate) {
 // The walk-in form: find the patient, pick service and doctor, see that doctor's free times today.
 // Room left: send the request to the doctor (they accept it) or check in now if the doctor already agreed.
 // No free time: add them to today's wait list.
-// Used in the Walk-ins tab and in the calendar's "+ New booking" window.
+// Used in the calendar's "+ New booking" window (Walk-in) and by "Book now" on the wait list.
 //   entry      a wait-list entry to book (fills the form in)
 //   doctorId   preselect a doctor (e.g. the calendar column that was clicked)
 //   onSaved(message)  called after saving
@@ -115,6 +114,9 @@ export function WalkInForm({ entry = null, doctorId = '', onSaved, onCancel }) {
                   ))}
                 </div>
               )}
+              {slots && form.startTime && slots.find((s) => s.startTime === form.startTime) && (
+                <p className="slot-chosen">Visit: <strong>{fmtTime(form.startTime)} – {fmtTime(slots.find((s) => s.startTime === form.startTime).endTime)}</strong></p>
+              )}
             </div>
           )}
 
@@ -155,61 +157,43 @@ export function WalkInForm({ entry = null, doctorId = '', onSaved, onCancel }) {
   );
 }
 
-// The "Walk-ins" tab of the Appointments page: a walk-in form and today's wait list.
-export default function WalkIn() {
-  const waitlist = useAsync(async () => (await api.get('/waitlist')).data, []);
-  const [entry, setEntry] = useState(null); // wait-list entry being booked
-  const [formKey, setFormKey] = useState(0); // bumped to clear the form
-  const [toast, notify] = useToast();
-
-  const saved = (message) => { notify(message); setEntry(null); setFormKey((k) => k + 1); waitlist.reload(); };
+// Today's wait list (walk-ins who could not be fitted in yet), shown on the Appointments page.
+// "Book now" opens New booking as a walk-in with the details filled in.
+export default function WaitList({ onBook, refreshKey = 0, notify }) {
+  const waitlist = useAsync(async () => (await api.get('/waitlist')).data, [refreshKey]);
 
   const markLeft = async (id) => {
     try {
       await api.patch(`/waitlist/${id}`, { status: 'left' });
+      notify('Removed from the wait list');
       waitlist.reload();
     } catch (e) {
       notify(e.message, 'error');
     }
   };
 
-  // "Book now" from the wait list: fill in the form; the free times show what opened up.
-  const bookFromList = (w) => {
-    setEntry(w);
-    setFormKey((k) => k + 1);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const waiting = (waitlist.data || []).filter((w) => w.status === 'waiting');
 
   return (
-    <div className="stack">
-      <p className="muted">Patients at the desk without an appointment, for <strong>today</strong>. The doctor decides whether to take them. You can also add a walk-in from the calendar&apos;s <strong>+ New booking</strong> button.</p>
-
-      <section className="card stack">
-        <h2>New walk-in{entry ? ' (from the wait list)' : ''}</h2>
-        <WalkInForm key={formKey} entry={entry} onSaved={saved} onCancel={entry ? () => { setEntry(null); setFormKey((k) => k + 1); } : undefined} />
-      </section>
-
-      <section className="card">
-        <div className="card-title"><h2>Today&apos;s wait list</h2></div>
-        {waitlist.loading && !waitlist.data && <Spinner />}
-        <Alert>{waitlist.error && waitlist.error.message}</Alert>
-        {waitlist.data && waiting.length === 0 && <Empty>Nobody is waiting.</Empty>}
-        {waiting.map((w) => (
-          <div key={w.id} className="row between" style={{ borderBottom: '1px solid var(--line)', padding: '8px 0' }}>
-            <div>
-              <strong>{w.patient?.fullName}</strong>{w.isEmergency && <span className="chip emergency">Emergency</span>}
-              <div className="muted small">{w.service?.name} · {w.doctorName}{w.note ? ` · ${w.note}` : ''}{w.patient?.phone ? <> · <a href={`tel:${w.patient.phone}`}>{w.patient.phone}</a></> : ''}</div>
-            </div>
-            <div className="row">
-              <button type="button" className="btn small" onClick={() => bookFromList(w)}>Book now</button>
-              <button type="button" className="btn small ghost" onClick={() => markLeft(w.id)}>Left</button>
-            </div>
+    <section className="card">
+      <div className="card-title"><h2>Today&apos;s wait list{waiting.length ? ` (${waiting.length})` : ''}</h2></div>
+      {waitlist.loading && !waitlist.data && <Spinner />}
+      <Alert>{waitlist.error && waitlist.error.message}</Alert>
+      {waitlist.data && waiting.length === 0 && (
+        <p className="muted small">Nobody is waiting. When a doctor is full, add the walk-in to the wait list from <strong>+ New booking → Walk-in</strong>.</p>
+      )}
+      {waiting.map((w) => (
+        <div key={w.id} className="row between" style={{ borderBottom: '1px solid var(--line)', padding: '8px 0' }}>
+          <div>
+            <strong>{w.patient?.fullName}</strong>{w.isEmergency && <span className="chip emergency">Emergency</span>}
+            <div className="muted small">{w.service?.name} · {w.doctorName}{w.note ? ` · ${w.note}` : ''}{w.patient?.phone ? <> · <a href={`tel:${w.patient.phone}`}>{w.patient.phone}</a></> : ''}</div>
           </div>
-        ))}
-      </section>
-      <Toast toast={toast} />
-    </div>
+          <div className="row">
+            <button type="button" className="btn small" onClick={() => onBook(w)}>Book now</button>
+            <button type="button" className="btn small ghost" onClick={() => markLeft(w.id)}>Left</button>
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }

@@ -11,6 +11,7 @@ router.post('/', requirePermission('patients.edit'), patients.create);
 router.get('/:id', requirePermission('patients.view'), patients.getOne);
 router.put('/:id', requirePermission('patients.edit'), patients.update);
 router.patch('/:id/online-booking', requirePermission('payments.waive'), patients.setOnlineBooking);
+router.post('/:id/guardians', requirePermission('guardians.verify'), patients.linkGuardian);
 router.post('/:id/guardians/:guardianshipId/verify', requirePermission('guardians.verify'), patients.verifyGuardian);
 router.patch('/:id/guardians/:guardianshipId', requirePermission('guardians.verify'), patients.updateGuardian);
 

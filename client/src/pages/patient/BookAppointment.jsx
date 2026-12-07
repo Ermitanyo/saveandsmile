@@ -33,6 +33,8 @@ export default function BookAppointment() {
   // One person (no dependents): skip the question.
   const forId = recordId || (people.length === 1 ? String(people[0].record.id) : '');
   const person = people.find((e) => String(e.record.id) === forId);
+  // The patient information form must be complete before booking (the server checks this too).
+  const incomplete = Boolean(person && person.profileMissing && person.profileMissing.length);
   const step = !forId ? 1 : !doctorId ? 2 : !serviceId ? 3 : !slot.startTime ? 4 : 5;
 
   const reset = () => { setBooked(null); setRecordId(''); setDoctorId(''); setServiceId(''); setSlot(EMPTY_SLOT); setNotes(''); setAgreed(false); };
@@ -117,9 +119,16 @@ export default function BookAppointment() {
             </div>
             {blocked.map((e) => <p key={e.record.id} className="muted small">{e.record.fullName}: {e.cannotBookReason}</p>)}
             <p className="muted small">Booking for your child? <Link to="/family">Add them under My family</Link> first.</p>
+            {incomplete && (
+              <Alert type="warn">
+                Please complete {person.relation === 'self' ? 'your' : `${person.record.fullName}'s`} patient information form first
+                ({person.profileMissing.map((m) => m.split(' (')[0].toLowerCase()).join(', ')}).{' '}
+                <Link to={person.relation === 'self' ? '/profile' : '/family'}>{person.relation === 'self' ? 'Go to My profile' : 'Go to My family'}</Link>
+              </Alert>
+            )}
           </div>
 
-          {forId && (
+          {forId && !incomplete && (
             <div className="card">
               <h2>2. Choose a doctor</h2>
               <DoctorPicker value={doctorId} onChange={(v, d) => { setDoctorId(v); setDoctorName(d.name); setSlot(EMPTY_SLOT); }} />

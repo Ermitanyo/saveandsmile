@@ -7,8 +7,13 @@ import { Alert, Empty, Field, Modal, Spinner, TextInput, Toast } from '../../com
 import PatientInfoForm, { emptyProfile, formToProfile, profileToForm } from '../../components/PatientInfoForm.jsx';
 import { todayManila } from '../../lib/format.js';
 
-const RELATIONSHIPS = ['mother', 'father', 'legal guardian', 'grandparent', 'sibling', 'other relative'];
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
+// Your relationship TO THE CHILD. Relatives who are not the parent or legal guardian bring a
+// signed authorization letter from a parent on the first visit.
+const RELATIONSHIPS = [
+  ['mother', 'Mother'], ['father', 'Father'], ['legal guardian', 'Legal guardian (with papers)'],
+  ['grandparent', 'Grandparent (needs a parent’s letter)'], ['sibling', 'Older brother or sister, 18+ (needs a parent’s letter)'],
+  ['other relative', 'Other relative (needs a parent’s letter)'],
+];
 
 function DependentModal({ entry, onClose, onSaved }) {
   const editing = Boolean(entry);
@@ -48,23 +53,31 @@ function DependentModal({ entry, onClose, onSaved }) {
           <TextInput id="fm-name" label="Full name" value={form.fullName} onChange={set('fullName')} error={errors.fullName} required />
           <TextInput id="fm-birth" label="Birth date" type="date" max={todayManila()} value={form.birthDate} onChange={set('birthDate')} error={errors.birthDate} required />
           <Field id="fm-sex" label="Sex" error={errors.sex}>
-            <select id="fm-sex" value={form.sex} onChange={(e) => set('sex')(e.target.value)}>
+            <select id="fm-sex" required value={form.sex} onChange={(e) => set('sex')(e.target.value)}>
               <option value="">Select…</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option>
             </select>
           </Field>
           {!editing && (
-            <Field id="fm-rel" label="You are their…" error={errors.relationship}>
-              <select id="fm-rel" value={form.relationship} onChange={(e) => set('relationship')(e.target.value)}>
-                {RELATIONSHIPS.map((r) => <option key={r} value={r}>{cap(r)}</option>)}
+            <Field id="fm-rel" label="You are this child's…" error={errors.relationship}>
+              <select id="fm-rel" required value={form.relationship} onChange={(e) => set('relationship')(e.target.value)}>
+                {RELATIONSHIPS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </Field>
           )}
         </div>
-        <details>
-          <summary style={{ cursor: 'pointer', fontWeight: 600, margin: '6px 0 12px' }}>Patient information form (optional, can be completed at the clinic)</summary>
-          <PatientInfoForm value={profile} onChange={setProfile} errors={errors} idPrefix="fm" />
-        </details>
-        {!editing && <Alert type="info">A parent or legal guardian must come with the child to every visit and sign the consent form at the clinic. Bring an ID or the child's birth certificate on the first visit.</Alert>}
+        {!editing && (
+          <p className="muted small">Only children under 18 can be added here. Adding an adult, for example your mother or father? They need their own account (the clinic can register them at the front desk).</p>
+        )}
+        <h3 className="h-small" style={{ marginTop: 16 }}>Patient information form <span className="muted small">(fields with * are required)</span></h3>
+        <PatientInfoForm value={profile} onChange={setProfile} errors={errors} idPrefix="fm" required />
+        {!editing && (
+          <Alert type="info">
+            On the first visit, bring <strong>your valid ID</strong> and <strong>the child&apos;s birth certificate</strong>
+            {['grandparent', 'sibling', 'other relative'].includes(form.relationship) ? <>, plus a <strong>signed authorization letter from a parent</strong></> : ''}.
+            The clinic checks them before the child is seen, then marks you as verified. Until then you can book one visit at a time.
+            A parent or guardian must come with the child to every visit.
+          </Alert>
+        )}
         <Alert>{message}</Alert>
         <div className="modal-actions">
           <button type="button" className="btn secondary" onClick={onClose} disabled={busy}>Cancel</button>
@@ -96,16 +109,27 @@ export default function Family() {
             <div key={e.record.id} className="list-row">
               <div className="appt-main">
                 <div className="appt-title">{e.record.fullName}</div>
-                <div className="appt-meta">{e.age !== null ? `${e.age} years old · ` : ''}{cap(e.guardianship.relationship)}</div>
+                <div className="appt-meta">{e.age !== null ? `${e.age} years old · ` : ''}You are their {e.guardianship.relationship}</div>
                 <div style={{ marginTop: 6 }}>
                   {e.isMinor && <span className="chip minor">Minor</span>}
-                  {e.guardianship.verified ? <span className="chip ok">Guardian verified</span> : <span className="chip info">Not yet verified by the clinic</span>}
+                  {e.guardianship.verified ? <span className="chip ok">Verified by the clinic</span> : <span className="chip info">Not yet verified by the clinic</span>}
+                  {e.profileMissing.length > 0 && <span className="chip alert-chip">Patient form incomplete</span>}
                 </div>
+                {!e.guardianship.verified && (
+                  <div className="muted small">
+                    Bring your ID and {e.record.fullName.split(' ')[0]}&apos;s birth certificate{e.needsAuthorizationLetter ? ' plus a parent’s authorization letter' : ''} on the first visit. Until the clinic verifies you, you can book one visit at a time.
+                  </div>
+                )}
+                {e.profileMissing.length > 0 && <div className="muted small">Complete the patient form before booking: {e.profileMissing.map((m) => m.split(' (')[0].toLowerCase()).join(', ')}.</div>}
                 {!e.canBook && <div className="muted small">{e.cannotBookReason}</div>}
               </div>
               <div className="actions">
-                {e.canBook && <Link className="btn small" to="/book" state={{ recordId: e.record.id }}>Book</Link>}
-                {e.canBook && <button type="button" className="btn secondary small" onClick={() => setModal(e)}>Edit</button>}
+                {e.canBook && e.profileMissing.length === 0 && <Link className="btn small" to="/book" state={{ recordId: e.record.id }}>Book</Link>}
+                {e.canBook && (
+                  <button type="button" className={`btn small${e.profileMissing.length ? '' : ' secondary'}`} onClick={() => setModal(e)}>
+                    {e.profileMissing.length ? 'Complete form' : 'Edit'}
+                  </button>
+                )}
               </div>
             </div>
           ))}

@@ -164,6 +164,30 @@ async function loadGuardianship(req) {
   return link;
 }
 
+// POST /api/patients/:id/guardians  { email, relationship }
+// Front desk links a parent's / guardian's online account to an existing patient record (for example
+// a child first registered at the desk). Done in person after seeing the documents, so it is verified.
+exports.linkGuardian = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, 'patient ID');
+  const { RELATIONSHIPS } = require('./familyController');
+  const data = new Validator(req.body).email('email').oneOf('relationship', RELATIONSHIPS).done();
+  const record = await PatientRecord.findByPk(id);
+  if (!record) throw new AppError(404, 'We could not find this patient.', 'NOT_FOUND');
+  const account = await User.findOne({ where: { email: data.email, role: 'patient' } });
+  if (!account) throw new AppError(404, 'No patient account uses this email. The parent must sign up first.', 'NOT_FOUND', { email: 'No account with this email' });
+  if (record.userId === account.id) throw new AppError(400, 'This is the patient’s own account.', 'VALIDATION_ERROR', { email: 'Same person' });
+  const existing = await Guardianship.findOne({ where: { accountUserId: account.id, patientRecordId: id } });
+  if (existing && existing.active) throw new AppError(409, 'This account is already linked to the patient.', 'ALREADY_LINKED');
+  const now = new Date();
+  const link = existing
+    ? await existing.update({ active: true, relationship: data.relationship, verifiedAt: now, verifiedById: req.user.id })
+    : await Guardianship.create({
+      accountUserId: account.id, patientRecordId: id, relationship: data.relationship, isPrimary: false, verifiedAt: now, verifiedById: req.user.id,
+    });
+  await audit({ actor: req.user, action: 'guardian.link', entity: 'Guardianship', entityId: link.id, summary: `Front desk linked a ${data.relationship} account (verified in person)` });
+  return created(res, link, `${account.name} can now book for ${record.fullName}.`);
+});
+
 // POST /api/patients/:id/guardians/:guardianshipId/verify  (after seeing an ID or birth certificate)
 exports.verifyGuardian = asyncHandler(async (req, res) => {
   const link = await loadGuardianship(req);

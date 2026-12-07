@@ -17,6 +17,9 @@ const { can, isClinicRole } = require('../services/permissions');
 const { accessibleRecordIds, loadRecordFor } = require('../services/patientAccess');
 const { audit } = require('../services/auditService');
 const { canBookFor, guardianPresenceRequired } = require('../services/ageRules');
+const {
+  missingProfileFields, checkUnverifiedLimit, bookingLink, needsGuardianVerification,
+} = require('../services/guardianRules');
 const xendit = require('../services/xenditClient');
 const { onlineFeeRequired, holdUntil, checkWaiver, WAIVER_REASONS } = require('../services/paymentRules');
 const { startCheckout } = require('../services/paymentService');
@@ -104,6 +107,13 @@ exports.create = asyncHandler(async (req, res) => {
     if (summary && summary.paused) {
       throw new AppError(403, 'Online booking is paused for this patient because of missed appointments. Please call the clinic to book.', 'ONLINE_BOOKING_PAUSED');
     }
+    // The patient information form must be filled in before booking online (guardianRules.js).
+    const missing = missingProfileFields(entry.record);
+    if (missing.length) {
+      const whose = entry.relation === 'self' ? 'your' : `${entry.record.fullName}'s`;
+      throw new AppError(409, `Please complete ${whose} patient information form first (${missing.map((m) => m.label.split(' (')[0].toLowerCase()).join(', ')}).`, 'PROFILE_INCOMPLETE',
+        Object.fromEntries(missing.map((m) => [m.field, 'Required'])));
+    }
   }
 
   let payFee = false; // patient's online booking that must pay the booking fee through Xendit
@@ -121,6 +131,9 @@ exports.create = asyncHandler(async (req, res) => {
       if (open >= settings.maxActivePerPatient) {
         throw new AppError(409, `You already have ${settings.maxActivePerPatient} upcoming appointments for this patient, which is the limit. Please attend one before booking another.`, 'BOOKING_LIMIT');
       }
+      // A guardian the clinic has not verified yet: one upcoming visit for the child until then.
+      const limit = checkUnverifiedLimit({ link: entry.relation === 'guardian' ? entry.guardianship : null, upcomingCount: open });
+      if (!limit.ok) throw new AppError(409, limit.message, limit.code);
     }
 
     // Re-check availability on the server. The browser's list may be out of date.
@@ -243,6 +256,18 @@ exports.changeStatus = asyncHandler(async (req, res) => {
   // Check-in of a minor: the front desk confirms the parent or guardian is with them.
   const guardianNow = data.status === 'arrived' && clinic && req.body.guardianPresent === true && !appointment.guardianPresent;
   if (guardianNow) appointment.guardianPresent = true;
+  // A child booked online by a guardian the clinic has not verified: staff check the guardian's ID and
+  // the child's birth certificate (or a parent's authorization letter) before checking the child in.
+  let verifyLink = null;
+  if (data.status === 'arrived' && clinic && appointment.patient) {
+    const link = bookingLink(appointment.patient.guardianships, appointment.bookedById);
+    if (needsGuardianVerification({ birthDate: appointment.patient.birthDate, link, today: manilaDate(new Date()) })) {
+      if (req.body.guardianVerified !== true) {
+        throw new AppError(409, 'This child was booked by a parent or guardian the clinic has not verified yet. Check their ID and the child’s birth certificate (or a parent’s authorization letter), then tick "verified".', 'GUARDIAN_VERIFY');
+      }
+      verifyLink = link;
+    }
+  }
   const settings = await getSettings();
   const result = checkTransition({ appointment, to: data.status, role: req.user.role, settings, now: new Date(), actor: actorOf(req.user) });
   if (!result.ok) throw new AppError(result.status, result.message, result.code);
@@ -289,6 +314,10 @@ exports.changeStatus = asyncHandler(async (req, res) => {
   }
   await appointment.update(changes);
   closeCheckouts();
+  if (verifyLink) {
+    await models.Guardianship.update({ verifiedAt: new Date(), verifiedById: req.user.id }, { where: { id: verifyLink.id } });
+    await audit({ actor: req.user, action: 'guardian.verify', entity: 'Guardianship', entityId: verifyLink.id, summary: 'Guardian verified at check-in (ID and birth certificate / authorization checked)' });
+  }
   await audit({ actor: req.user, action: 'appointment.status', entity: 'Appointment', entityId: appointment.id, summary: `${previous} -> ${data.status}${data.reason ? ` (${data.reason})` : ''}` });
 
   // Tell the patient (walk-in requests accepted by the doctor are already at the desk: no message).

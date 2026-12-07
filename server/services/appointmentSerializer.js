@@ -4,6 +4,7 @@ const { isClinicRole } = require('./permissions');
 const config = require('../config');
 const { feeStatus, currentPayment, refundDue, isHoldExpired } = require('./paymentRules');
 const { guardianPresenceRequired } = require('./ageRules');
+const { bookingLink, needsGuardianVerification, NEEDS_AUTHORIZATION } = require('./guardianRules');
 const { makeCheckinCode } = require('./checkinCode');
 
 // Turns an Appointment (with patient, doctor and service loaded) into the JSON the frontend uses.
@@ -63,7 +64,13 @@ function serializeAppointment(appointment, viewer, settings, now = new Date()) {
   // Clinic: is a parent/guardian needed at check-in? (minor patient, not yet marked present)
   if (clinic && a.patient) {
     out.needsGuardian = guardianPresenceRequired({ birthDate: a.patient.birthDate, today: manilaDate(now) }) && !a.guardianPresent;
+    // Booked online by a parent/guardian the clinic has not verified yet: check their documents at check-in.
+    const link = bookingLink(a.patient.guardianships, a.bookedById);
+    out.needsGuardianVerification = needsGuardianVerification({ birthDate: a.patient.birthDate, link, today: manilaDate(now) });
+    out.bookingGuardianRelationship = link ? link.relationship : null;
+    out.needsAuthorizationLetter = Boolean(link && NEEDS_AUTHORIZATION.includes(link.relationship));
   }
+  if (a.patient) delete out.patient.guardianships;
   // Patient: the QR code to show at the front desk, for confirmed visits.
   if (!clinic && ['confirmed', 'rescheduled'].includes(a.status) && config.jwt.secret) {
     out.checkinCode = makeCheckinCode(a.id, config.jwt.secret);
@@ -78,6 +85,8 @@ const appointmentIncludes = (models) => [
   {
     model: models.PatientRecord, as: 'patient',
     attributes: ['id', 'fullName', 'birthDate', 'phone', 'userId', 'guardianName', 'guardianRelationship', 'guardianPhone', 'dependentAdult'],
+    // Guardian links: is the account that booked a child verified by the clinic yet?
+    include: [{ model: models.Guardianship, as: 'guardianships', attributes: ['id', 'accountUserId', 'relationship', 'verifiedAt', 'active'], required: false }],
   },
   {
     model: models.User, as: 'doctor', attributes: ['id'],
