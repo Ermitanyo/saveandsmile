@@ -16,7 +16,7 @@ const { serializeAppointment, appointmentIncludes } = require('../services/appoi
 const { can, isClinicRole } = require('../services/permissions');
 const { accessibleRecordIds, loadRecordFor } = require('../services/patientAccess');
 const { audit } = require('../services/auditService');
-const { canBookFor, guardianPresenceRequired } = require('../services/ageRules');
+const { canBookFor, guardianPresenceRequired, isMinor } = require('../services/ageRules');
 const {
   missingProfileFields, checkUnverifiedLimit, bookingLink, needsGuardianVerification,
 } = require('../services/guardianRules');
@@ -131,8 +131,12 @@ exports.create = asyncHandler(async (req, res) => {
       if (open >= settings.maxActivePerPatient) {
         throw new AppError(409, `You already have ${settings.maxActivePerPatient} upcoming appointments for this patient, which is the limit. Please attend one before booking another.`, 'BOOKING_LIMIT');
       }
-      // A guardian the clinic has not verified yet: one upcoming visit for the child until then.
-      const limit = checkUnverifiedLimit({ link: entry.relation === 'guardian' ? entry.guardianship : null, upcomingCount: open });
+      // A guardian the clinic has not verified yet: one upcoming visit for the child (or dependent adult) until then.
+      const link = entry.relation === 'guardian' ? entry.guardianship : null;
+      const limit = checkUnverifiedLimit({
+        link, upcomingCount: open,
+        needsVerification: needsGuardianVerification({ birthDate: entry.record.birthDate, dependentAdult: entry.record.dependentAdult, link, today: manilaDate(new Date()) }),
+      });
       if (!limit.ok) throw new AppError(409, limit.message, limit.code);
     }
 
@@ -261,9 +265,12 @@ exports.changeStatus = asyncHandler(async (req, res) => {
   let verifyLink = null;
   if (data.status === 'arrived' && clinic && appointment.patient) {
     const link = bookingLink(appointment.patient.guardianships, appointment.bookedById);
-    if (needsGuardianVerification({ birthDate: appointment.patient.birthDate, link, today: manilaDate(new Date()) })) {
+    const today = manilaDate(new Date());
+    if (needsGuardianVerification({ birthDate: appointment.patient.birthDate, dependentAdult: appointment.patient.dependentAdult, link, today })) {
       if (req.body.guardianVerified !== true) {
-        throw new AppError(409, 'This child was booked by a parent or guardian the clinic has not verified yet. Check their ID and the child’s birth certificate (or a parent’s authorization letter), then tick "verified".', 'GUARDIAN_VERIFY');
+        throw new AppError(409, isMinor(appointment.patient.birthDate, today)
+          ? 'This child was booked by a parent or guardian the clinic has not verified yet. Check their ID and the child’s birth certificate (or a parent’s authorization letter), then tick "verified".'
+          : 'This patient was booked by a relative the clinic has not verified yet. Check the relative’s ID and ask the patient to confirm they agree (or see an authorization letter or guardianship papers), then tick "verified".', 'GUARDIAN_VERIFY');
       }
       verifyLink = link;
     }

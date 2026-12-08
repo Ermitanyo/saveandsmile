@@ -3,7 +3,7 @@ const { allowedNextStatuses, canPatientReschedule, visitTiming, RESCHEDULABLE } 
 const { isClinicRole } = require('./permissions');
 const config = require('../config');
 const { feeStatus, currentPayment, refundDue, isHoldExpired } = require('./paymentRules');
-const { guardianPresenceRequired } = require('./ageRules');
+const { guardianPresenceRequired, isMinor } = require('./ageRules');
 const { bookingLink, needsGuardianVerification, NEEDS_AUTHORIZATION } = require('./guardianRules');
 const { makeCheckinCode } = require('./checkinCode');
 
@@ -66,9 +66,10 @@ function serializeAppointment(appointment, viewer, settings, now = new Date()) {
     out.needsGuardian = guardianPresenceRequired({ birthDate: a.patient.birthDate, today: manilaDate(now) }) && !a.guardianPresent;
     // Booked online by a parent/guardian the clinic has not verified yet: check their documents at check-in.
     const link = bookingLink(a.patient.guardianships, a.bookedById);
-    out.needsGuardianVerification = needsGuardianVerification({ birthDate: a.patient.birthDate, link, today: manilaDate(now) });
+    out.needsGuardianVerification = needsGuardianVerification({ birthDate: a.patient.birthDate, dependentAdult: a.patient.dependentAdult, link, today: manilaDate(now) });
     out.bookingGuardianRelationship = link ? link.relationship : null;
-    out.needsAuthorizationLetter = Boolean(link && NEEDS_AUTHORIZATION.includes(link.relationship));
+    out.patientIsMinor = isMinor(a.patient.birthDate, manilaDate(now));
+    out.needsAuthorizationLetter = Boolean(link && out.patientIsMinor && NEEDS_AUTHORIZATION.includes(link.relationship));
   }
   if (a.patient) delete out.patient.guardianships;
   // Patient: the QR code to show at the front desk, for confirmed visits.

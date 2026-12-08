@@ -118,7 +118,7 @@ export default function BookAppointment() {
               ))}
             </div>
             {blocked.map((e) => <p key={e.record.id} className="muted small">{e.record.fullName}: {e.cannotBookReason}</p>)}
-            <p className="muted small">Booking for your child? <Link to="/family">Add them under My family</Link> first.</p>
+            <p className="muted small">Booking for your child or a family member who needs help? <Link to="/family">Add them under My family</Link> first.</p>
             {incomplete && (
               <Alert type="warn">
                 Please complete {person.relation === 'self' ? 'your' : `${person.record.fullName}'s`} patient information form first

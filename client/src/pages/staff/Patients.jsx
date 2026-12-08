@@ -78,6 +78,7 @@ export default function Patients() {
       <div className="page-header">
         <div><h1>Patients</h1><p>Patient records and information forms. Click a patient to open their record.</p></div>
         <div className="row">
+          <Link className="btn secondary" to="/staff/patients/duplicates">Possible duplicates</Link>
           <Link className="btn secondary" to="/staff/patients/qr">Sign-up QR</Link>
           <button type="button" className="btn" onClick={() => setAdding(true)}>+ Register patient</button>
         </div>

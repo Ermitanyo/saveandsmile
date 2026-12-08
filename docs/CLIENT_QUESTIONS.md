@@ -20,3 +20,6 @@ Until the clinic answers, the system uses the **temporary assumptions** shown. E
 | 14 | Confirm phone numbers and addresses on the website (read from a photo of the printed form). | See `client/src/lib/clinic.js`, lines marked VERIFY. |
 | 15 | Official brand colours and font. | Colours sampled from the supplied logo (purple #a319b5 family and green #7ed955). |
 | 16 | Who will host the system and maintain backups? | Not decided. Use HTTPS and regular PostgreSQL backups. |
+| 17 | When a relative books for an **adult** (elderly, PWD), what proof does the clinic want at the first visit? | The relative's valid ID, and the patient says in person that they agree. If the patient cannot answer, an authorization letter or guardianship papers. |
+| 18 | Is the adult patient saying yes in person enough, or should they sign something? | Saying yes in person is enough; staff tick "verified" (logged in the audit log). |
+| 19 | Who may merge duplicate patient records (same person registered twice)? | Front desk and doctors, after checking the person's ID. Every merge is logged. |

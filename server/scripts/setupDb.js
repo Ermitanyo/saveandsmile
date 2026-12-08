@@ -84,6 +84,8 @@ const UPGRADES = [
   { table: 'Appointments', column: 'strikeWaivedReason', sql: 'ALTER TABLE "Appointments" ADD COLUMN "strikeWaivedReason" VARCHAR(255)' },
   { table: 'Payments', column: 'reasonCategory', sql: 'ALTER TABLE "Payments" ADD COLUMN "reasonCategory" VARCHAR(20)' },
   { table: 'PatientRecords', column: 'onlineBookingOverride', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "onlineBookingOverride" BOOLEAN NOT NULL DEFAULT false' },
+  // Family (December 2026): adults who need someone to book for them
+  { table: 'PatientRecords', column: 'careNeed', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "careNeed" VARCHAR(20)' },
 ];
 
 async function upgradeColumns() {

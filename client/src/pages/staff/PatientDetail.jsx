@@ -12,6 +12,7 @@ import { useToast } from '../../hooks/useToast.js';
 import { Toast } from '../../components/ui.jsx';
 import { useAuth } from '../../hooks/AuthContext.jsx';
 import { SOURCE_LABELS } from '../../lib/policy.js';
+import { CARE_NEEDS, careNeedLabel } from '../../lib/family.js';
 
 const UPCOMING = ['pending', 'confirmed', 'rescheduled', 'arrived', 'in_progress'];
 const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -107,6 +108,7 @@ export default function PatientDetail() {
           <h1>{record.fullName}</h1>
           <div className="patient-head-chips">
             {data.isMinor && <span className="chip minor">Minor</span>}
+            {!data.isMinor && record.dependentAdult && <span className="chip info">Needs help booking{record.careNeed ? `: ${careNeedLabel(record.careNeed).split(' (')[0].toLowerCase()}` : ''}</span>}
             <span className={`chip ${data.hasAccount ? 'ok' : 'muted-chip'}`}>{data.hasAccount ? 'Has an online account' : 'No online account'}</span>
             {strikes > 0 && <span className="chip alert-chip">{strikes} missed visit{strikes === 1 ? '' : 's'}</span>}
             {(record.allergyFood || record.allergyDrug) && <span className="chip alert-chip">Allergies</span>}
@@ -128,7 +130,7 @@ export default function PatientDetail() {
       <div className="tabs" role="tablist" aria-label="Patient sections">
         {tabBtn('record', 'Patient record')}
         {tabBtn('appointments', `Appointments (${data.appointments.length})`)}
-        {tabBtn('guardians', `Guardians (${data.guardians.length})`)}
+        {tabBtn('guardians', `${data.isMinor ? 'Guardians' : 'Family'} (${data.guardians.length})`)}
       </div>
 
       {tab === 'record' && (
@@ -174,10 +176,56 @@ export default function PatientDetail() {
       )}
 
       {tab === 'guardians' && (
-        <GuardiansCard patientId={record.id} guardians={data.guardians} isMinor={data.isMinor} onChanged={load} notify={notify} />
+        <>
+          {!data.isMinor && <DependentAdultCard record={record} onChanged={load} notify={notify} />}
+          <GuardiansCard patientId={record.id} guardians={data.guardians} isMinor={data.isMinor} onChanged={load} notify={notify} />
+        </>
       )}
       <Toast toast={toast} />
     </main>
+  );
+}
+
+// An adult who cannot book for themselves (elderly, a disability, other): their linked relatives may
+// book for them. Set by the front desk, or when a relative adds them online.
+function DependentAdultCard({ record, onChanged, notify }) {
+  const [form, setForm] = useState({ dependentAdult: record.dependentAdult, careNeed: record.careNeed || '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const changed = form.dependentAdult !== record.dependentAdult || (form.careNeed || null) !== (record.careNeed || null);
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.put(`/patients/${record.id}`, { dependentAdult: form.dependentAdult, careNeed: form.dependentAdult ? form.careNeed || null : null });
+      notify('Saved');
+      onChanged();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card">
+      <div className="card-title"><h2>Needs help booking</h2></div>
+      <label className="check">
+        <input type="checkbox" checked={form.dependentAdult} onChange={(e) => setForm({ ...form, dependentAdult: e.target.checked })} />
+        This adult needs a relative to book for them (their linked relatives below may book their visits)
+      </label>
+      {form.dependentAdult && (
+        <div className="field" style={{ maxWidth: 360 }}>
+          <label htmlFor="da-care">Reason</label>
+          <select id="da-care" value={form.careNeed} onChange={(e) => setForm({ ...form, careNeed: e.target.value })}>
+            <option value="">Not stated</option>
+            {CARE_NEEDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
+      )}
+      <p className="muted small">An adult who can book for themselves does not need this: they can let a relative book for them from their own account (My family › Who can book for you).</p>
+      <Alert>{error}</Alert>
+      {changed && <button type="button" className="btn small" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>}
+    </section>
   );
 }
 

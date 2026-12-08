@@ -15,7 +15,7 @@ const { createClient } = require('@supabase/supabase-js');
 const config = require('../config');
 const {
   sequelize, User, PatientRecord, Guardianship, Service, Appointment, Payment, Notification,
-  ContactLog, WaitlistEntry, DoctorLeave,
+  ContactLog, WaitlistEntry, DoctorLeave, FamilyInvite,
 } = require('../models');
 const { manilaDate, manilaTime, addDays, toInstant, dayOfWeek } = require('../utils/time');
 
@@ -75,6 +75,8 @@ async function cleanDatabase() {
       || (!r.userId && ['Mia Reyes', 'Maria Santos'].includes(r.fullName) && keepIds.includes(r.createdById));
     const dropRecordIds = records.filter((r) => !keepRecord(r)).map((r) => r.id);
 
+    // Family invite codes: none survive a reset (open codes would point at deleted people).
+    await FamilyInvite.destroy({ where: {}, transaction });
     await Guardianship.destroy({ where: { patientRecordId: dropRecordIds }, transaction });
     await Guardianship.destroy({ where: { accountUserId: dropIds }, transaction });
     await PatientRecord.destroy({ where: { id: dropRecordIds }, transaction });

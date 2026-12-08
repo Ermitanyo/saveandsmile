@@ -12,6 +12,8 @@ const { parseProfile, parseIdentity } = require('../utils/profileFields');
 const { manilaDate, manilaTime } = require('../utils/time');
 const { audit } = require('../services/auditService');
 const { ageOn, isMinor } = require('../services/ageRules');
+const { CARE_NEEDS, relationshipFits } = require('../services/guardianRules');
+const { findDuplicatePairs, mergePlan, mergeLinksPlan } = require('../services/duplicateRules');
 
 const shapeGuardian = (g) => ({
   id: g.id, relationship: g.relationship, isPrimary: g.isPrimary, active: g.active,
@@ -24,7 +26,7 @@ const likeOf = (s) => ({ [Op.iLike]: `%${s.replace(/[%_\\]/g, '\\$&')}%` });
 
 const shapeListItem = (r) => ({
   id: r.id, fullName: r.fullName, birthDate: r.birthDate, sex: r.sex, phone: r.phone, email: r.email,
-  hasAccount: Boolean(r.userId), guardianName: r.guardianName, dependentAdult: r.dependentAdult,
+  hasAccount: Boolean(r.userId), guardianName: r.guardianName, dependentAdult: r.dependentAdult, careNeed: r.careNeed,
   // Filled in by the patient through the QR sign-up form (no staff member and no account behind it).
   selfRegistered: !r.createdById && !r.userId, createdAt: r.createdAt,
 });
@@ -61,6 +63,12 @@ function parseRecordBody(body, { partial }) {
   if (body && body.dependentAdult !== undefined) {
     if (typeof body.dependentAdult !== 'boolean') throw new AppError(400, 'Please choose yes or no for "dependent adult".', 'VALIDATION_ERROR');
     extra.dependentAdult = body.dependentAdult;
+  }
+  if (body && body.careNeed !== undefined) {
+    if (body.careNeed !== null && body.careNeed !== '' && !CARE_NEEDS.includes(body.careNeed)) {
+      throw new AppError(400, 'Please choose elderly, disability or other.', 'VALIDATION_ERROR', { careNeed: 'Not a valid choice' });
+    }
+    extra.careNeed = body.careNeed || null;
   }
   return { ...profile, ...identity, ...extra };
 }
@@ -173,6 +181,9 @@ exports.linkGuardian = asyncHandler(async (req, res) => {
   const data = new Validator(req.body).email('email').oneOf('relationship', RELATIONSHIPS).done();
   const record = await PatientRecord.findByPk(id);
   if (!record) throw new AppError(404, 'We could not find this patient.', 'NOT_FOUND');
+  if (!relationshipFits(data.relationship, isMinor(record.birthDate, manilaDate(new Date())))) {
+    throw new AppError(400, 'This relationship does not fit the patient’s age. Please choose another.', 'VALIDATION_ERROR', { relationship: 'Choose another relationship' });
+  }
   const account = await User.findOne({ where: { email: data.email, role: 'patient' } });
   if (!account) throw new AppError(404, 'No patient account uses this email. The parent must sign up first.', 'NOT_FOUND', { email: 'No account with this email' });
   if (record.userId === account.id) throw new AppError(400, 'This is the patient’s own account.', 'VALIDATION_ERROR', { email: 'Same person' });
@@ -214,4 +225,82 @@ exports.updateGuardian = asyncHandler(async (req, res) => {
   if (data.adultConsent !== undefined) parts.push(data.adultConsent ? 'adult patient consented to guardian booking' : 'adult consent removed');
   await audit({ actor: req.user, action: 'guardian.update', entity: 'Guardianship', entityId: link.id, summary: parts.join(', ') });
   return ok(res, link, 'Guardian link updated');
+});
+
+// ---- Duplicate records (staff and doctors) ------------------------------------------
+// One person should have one record. Duplicates appear when a walk-in patient later signs up online,
+// or the same person is registered twice. Staff check the person's ID, then merge.
+
+const DUP_FIELDS = ['id', 'fullName', 'birthDate', 'phone', 'guardianPhone', 'userId', 'createdAt'];
+
+// GET /api/patients/duplicates -> [{ a, b, reason }] with visit counts
+exports.duplicates = asyncHandler(async (req, res) => {
+  const records = await PatientRecord.findAll({ attributes: DUP_FIELDS, order: [['id', 'ASC']], raw: true });
+  const pairs = findDuplicatePairs(records).slice(0, 100);
+  const ids = [...new Set(pairs.flatMap((p) => [p.a.id, p.b.id]))];
+  const counts = ids.length
+    ? await Appointment.findAll({
+      where: { patientRecordId: { [Op.in]: ids } },
+      attributes: ['patientRecordId', [sequelize.fn('COUNT', sequelize.col('id')), 'visits']],
+      group: ['patientRecordId'], raw: true,
+    })
+    : [];
+  const visits = new Map(counts.map((c) => [c.patientRecordId, Number(c.visits)]));
+  const side = (r) => ({
+    id: r.id, fullName: r.fullName, birthDate: r.birthDate, phone: r.phone || r.guardianPhone,
+    hasAccount: Boolean(r.userId), visits: visits.get(r.id) || 0, createdAt: r.createdAt,
+  });
+  return ok(res, pairs.map((p) => ({ a: side(p.a), b: side(p.b), reason: p.reason })));
+});
+
+// POST /api/patients/:id/merge  { otherId }
+// Keeps record :id and moves everything from otherId onto it (visits, wait list, family links, the
+// login, and any form answers the kept record is missing), then deletes otherId.
+exports.merge = asyncHandler(async (req, res) => {
+  const keepId = parseId(req.params.id, 'patient ID');
+  const removeId = parseId(req.body && req.body.otherId, 'other patient ID');
+  if (keepId === removeId) throw new AppError(400, 'Choose two different patient records.', 'VALIDATION_ERROR');
+
+  const kept = await sequelize.transaction(async (transaction) => {
+    // Lock both rows (lower id first, so two merges never wait on each other forever).
+    const locked = {};
+    for (const id of [Math.min(keepId, removeId), Math.max(keepId, removeId)]) {
+      locked[id] = await PatientRecord.findByPk(id, { lock: transaction.LOCK.UPDATE, transaction });
+    }
+    const keep = locked[keepId];
+    const remove = locked[removeId];
+    if (!keep || !remove) throw new AppError(404, 'We could not find one of these patients.', 'NOT_FOUND');
+
+    const plan = mergePlan(keep.get({ plain: true }), remove.get({ plain: true }));
+    if (!plan.ok) throw new AppError(409, plan.message, plan.code);
+
+    // Family links: one per account, the verified one wins; drop the patient's link to themselves.
+    const ownerUserId = plan.changes.userId || keep.userId || null;
+    const [keepLinks, removeLinks] = await Promise.all([keepId, removeId].map(
+      (id) => Guardianship.findAll({ where: { patientRecordId: id }, transaction }),
+    ));
+    const links = mergeLinksPlan(keepLinks.map((l) => l.get({ plain: true })), removeLinks.map((l) => l.get({ plain: true })), ownerUserId);
+    for (const v of links.verify) {
+      await Guardianship.update({ verifiedAt: v.verifiedAt, verifiedById: v.verifiedById }, { where: { id: v.id }, transaction });
+    }
+    if (links.drop.length) await Guardianship.destroy({ where: { id: { [Op.in]: links.drop } }, transaction });
+    if (links.move.length) await Guardianship.update({ patientRecordId: keepId }, { where: { id: { [Op.in]: links.move } }, transaction });
+
+    // Visits and the wait list follow the person.
+    const [moved] = await Appointment.update({ patientRecordId: keepId }, { where: { patientRecordId: removeId }, transaction });
+    await models.WaitlistEntry.update({ patientRecordId: keepId }, { where: { patientRecordId: removeId }, transaction });
+    await models.FamilyInvite.destroy({ where: { patientRecordId: removeId }, transaction });
+
+    // The login is unique: free it on the removed record before giving it to the kept one.
+    if (plan.changes.userId) await remove.update({ userId: null }, { transaction });
+    await remove.destroy({ transaction });
+    await keep.update(plan.changes, { transaction });
+    await audit({
+      actor: req.user, action: 'patient.merge', entity: 'PatientRecord', entityId: keepId,
+      summary: `Merged duplicate record #${removeId} into this one (${moved} visit${moved === 1 ? '' : 's'} moved${plan.changes.userId ? ', online account linked' : ''})`,
+      transaction,
+    });
+    return keep;
+  });
+  return ok(res, { id: kept.id }, `Records merged into ${kept.fullName}`);
 });

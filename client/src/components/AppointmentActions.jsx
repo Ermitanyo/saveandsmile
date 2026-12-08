@@ -229,7 +229,7 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
               {appointment.patient?.guardianName ? ` (${appointment.patient.guardianName})` : ''}.
             </label>
           )}
-          {dialog.status === 'arrived' && appointment.needsGuardianVerification && (
+          {dialog.status === 'arrived' && appointment.needsGuardianVerification && appointment.patientIsMinor !== false && (
             <div className="verify-box">
               <strong>First visit with this guardian: verify them</strong>
               <p className="small">This child was booked online by their {appointment.bookingGuardianRelationship}, who the clinic has not verified yet. Ask for:</p>
@@ -242,6 +242,21 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
                 I checked the documents: they may book and bring this child.
               </label>
               <p className="muted small">No documents? Do not check the child in. The parent can come back with them.</p>
+            </div>
+          )}
+          {dialog.status === 'arrived' && appointment.needsGuardianVerification && appointment.patientIsMinor === false && (
+            <div className="verify-box">
+              <strong>First visit with this relative: verify them</strong>
+              <p className="small">{appointment.patientName} was booked online by their {appointment.bookingGuardianRelationship}, who the clinic has not verified yet. Check:</p>
+              <ul className="small">
+                <li>the relative&apos;s valid ID, and</li>
+                <li>that {appointment.patientName} agrees this person may book for them (ask them directly), or an authorization letter or guardianship papers if they cannot answer.</li>
+              </ul>
+              <label className="check">
+                <input type="checkbox" checked={guardianVerified} onChange={(e) => setGuardianVerified(e.target.checked)} />
+                I checked: this relative may book for {appointment.patientName}.
+              </label>
+              <p className="muted small">If the patient does not agree, do not tick this: open the patient&apos;s record, turn off this relative&apos;s link, then check the patient in.</p>
             </div>
           )}
           {dialog.status === 'no_show' && !appointment.callCount && (

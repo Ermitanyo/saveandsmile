@@ -29,6 +29,8 @@ const PatientRecord = sequelize.define(
     guardianPhone: { type: DataTypes.STRING(30), allowNull: true },
     // Set by staff: an adult who still needs a guardian to book for them.
     dependentAdult: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    // Why a dependent adult needs someone to book for them: elderly, disability or other.
+    careNeed: { type: DataTypes.STRING(20), allowNull: true },
     // Medical history checkboxes from the paper form (keys, see utils/profileFields.js)
     medicalHistory: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
     medicalOther: { type: DataTypes.STRING(255), allowNull: true },

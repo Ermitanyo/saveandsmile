@@ -11,6 +11,7 @@ const ACTIONS = {
   'patients.view': CLINIC,
   'patients.edit': CLINIC,            // contact details and the medical / dental history form
   'guardians.verify': CLINIC,
+  'patients.merge': CLINIC,           // merge two records of the same person (after checking their ID)
   'payments.record': CLINIC,          // cash or manual payment
   'payments.waive': ['doctor'],       // waive a forfeit, refund, allow a free reschedule
   'clinicalNotes.access': ['doctor'],

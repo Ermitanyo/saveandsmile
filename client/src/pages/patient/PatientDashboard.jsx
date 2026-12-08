@@ -34,7 +34,14 @@ export default function PatientDashboard() {
           <section className="card">
             <div className="card-title"><h2>History</h2></div>
             {data.history.length === 0
-              ? <Empty>No past appointments yet.</Empty>
+              ? (
+                <Empty>
+                  No past appointments yet.
+                  <span className="muted small" style={{ display: 'block', marginTop: 6 }}>
+                    Visited the clinic before you made this account? Tell the front desk at your next visit and bring a valid ID. They will connect your past visits and patient form to this account.
+                  </span>
+                </Empty>
+              )
               : data.history.map((a) => <AppointmentRow key={a.id} appointment={a} onChanged={reload} notify={notify} />)}
           </section>
         </>

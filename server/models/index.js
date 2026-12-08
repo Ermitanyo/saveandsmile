@@ -18,6 +18,7 @@ const WebhookEvent = require('./WebhookEvent');
 const ContactLog = require('./ContactLog');
 const DoctorLeave = require('./DoctorLeave');
 const WaitlistEntry = require('./WaitlistEntry');
+const FamilyInvite = require('./FamilyInvite');
 
 // Doctors
 User.hasOne(DoctorProfile, { foreignKey: 'userId', as: 'doctorProfile', onDelete: 'CASCADE' });
@@ -71,8 +72,13 @@ WaitlistEntry.belongsTo(PatientRecord, { foreignKey: 'patientRecordId', as: 'pat
 WaitlistEntry.belongsTo(Service, { foreignKey: 'serviceId', as: 'service' });
 WaitlistEntry.belongsTo(User, { foreignKey: 'doctorId', as: 'doctor' });
 
+// Invite codes that let a second relative book for the same family member
+PatientRecord.hasMany(FamilyInvite, { foreignKey: 'patientRecordId', as: 'invites', onDelete: 'CASCADE' });
+FamilyInvite.belongsTo(PatientRecord, { foreignKey: 'patientRecordId', as: 'patientRecord' });
+FamilyInvite.belongsTo(User, { foreignKey: 'createdById', as: 'createdBy' });
+
 module.exports = {
   sequelize, User, DoctorProfile, DoctorSchedule, DoctorTimeOff, PatientRecord, Guardianship, Service,
   ClinicSchedule, BlockedDate, Setting, Appointment, Notification, AuditLog, Payment, WebhookEvent,
-  ContactLog, WaitlistEntry, DoctorLeave,
+  ContactLog, WaitlistEntry, DoctorLeave, FamilyInvite,
 };
