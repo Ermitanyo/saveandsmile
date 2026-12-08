@@ -63,7 +63,7 @@ function checkNewDependent({ guardianBirthDate, patientBirthDate, childBirthDate
     }
   }
   if (duplicate) {
-    return fail('ALREADY_REGISTERED', 'This person is already registered at the clinic. Ask the relative who added them for an invite code (My family > Invite), or ask the front desk to link them to your account.');
+    return fail('ALREADY_REGISTERED', 'This person is already registered at the clinic. Ask the relative who added them for an invite code (My family > Invite relative). Lost access to your old account? The front desk can move your family to this account (bring a valid ID).');
   }
   return { ok: true };
 }

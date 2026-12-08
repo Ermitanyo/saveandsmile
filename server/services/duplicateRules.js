@@ -49,11 +49,11 @@ const daysApart = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`
  * - same birth date and a matching name, or
  * - a matching name and the same phone, when a birth date is missing or the two are under a year
  *   apart (a typo). A parent and their "Jr." child share a name and phone but are years apart.
- * Two records that each have their own login are never offered: two accounts cannot be merged.
+ * Both records may have a login: that is the "lost my old account, made a new one" case. Staff then
+ * choose which login stays; the other one is switched off (see mergePlan).
  */
 function duplicateReason(a, b) {
   if (!a || !b || a.id === b.id) return null;
-  if (a.userId && b.userId) return null;
   if (!namesMatch(a.fullName, b.fullName)) return null;
   if (a.birthDate && b.birthDate && a.birthDate === b.birthDate) return 'Same birth date and a similar name';
   const phoneMatch = samePhone(a.phone, b.phone) || samePhone(a.guardianPhone, b.guardianPhone);
@@ -82,15 +82,26 @@ const NOT_COPIED = new Set(['id', 'userId', 'createdAt', 'updatedAt', 'createdBy
 const isEmpty = (v) => v === null || v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0);
 
 /**
- * What merging `remove` into `keep` changes on the kept record. Returns { ok, changes } or
- * { ok: false, code, message }. Plain objects in, plain object out.
+ * What merging `remove` into `keep` changes on the kept record. Returns
+ * { ok, changes, retireUserId } or { ok: false, code, message }. Plain objects in, plain object out.
+ *
+ * The patient record is permanent; a login is only a way in. When both records have a login (the
+ * person lost access to their old account and made a new one), staff choose the login to keep
+ * (keepAccountId). The other login is "retired": switched off, and the family it booked for moves
+ * to the kept login (see transferLinksPlan).
  */
-function mergePlan(keep, remove) {
+function mergePlan(keep, remove, { keepAccountId } = {}) {
   if (!keep || !remove || keep.id === remove.id) {
     return { ok: false, code: 'VALIDATION_ERROR', message: 'Choose two different patient records.' };
   }
+  let retireUserId = null;
+  let ownerUserId = keep.userId || remove.userId || null;
   if (keep.userId && remove.userId) {
-    return { ok: false, code: 'TWO_ACCOUNTS', message: 'Both records have their own login, so they cannot be merged. Please contact the lead doctor.' };
+    if (![keep.userId, remove.userId].includes(keepAccountId)) {
+      return { ok: false, code: 'CHOOSE_ACCOUNT', message: 'Both records have an online account. Choose which account the patient will keep using.' };
+    }
+    ownerUserId = keepAccountId;
+    retireUserId = keepAccountId === keep.userId ? remove.userId : keep.userId;
   }
   const changes = {};
   Object.keys(remove).forEach((field) => {
@@ -98,7 +109,7 @@ function mergePlan(keep, remove) {
     if (isEmpty(keep[field]) && !isEmpty(remove[field])) changes[field] = remove[field];
   });
   // The login moves with the merge, so the patient sees their full history.
-  if (!keep.userId && remove.userId) changes.userId = remove.userId;
+  if (ownerUserId && ownerUserId !== keep.userId) changes.userId = ownerUserId;
   // Consent given on either record stays given; flags set by the clinic stay set.
   if (!keep.privacyConsent && remove.privacyConsent) {
     changes.privacyConsent = true;
@@ -106,7 +117,28 @@ function mergePlan(keep, remove) {
   }
   if (!keep.dependentAdult && remove.dependentAdult) changes.dependentAdult = true;
   if (!keep.onlineBookingOverride && remove.onlineBookingOverride) changes.onlineBookingOverride = true;
-  return { ok: true, changes };
+  return { ok: true, changes, ownerUserId, retireUserId };
+}
+
+/**
+ * Moving everything an old login booked for onto a new login (lost access to the old account).
+ * fromLinks / toLinks: the two accounts' family links [{ id, patientRecordId, verifiedAt, verifiedById }]
+ * newOwnRecordId: the new login's own record (a link to yourself is dropped).
+ * Returns { move: [ids], drop: [ids], verify: [{ id, verifiedAt, verifiedById }] }
+ */
+function transferLinksPlan(fromLinks, toLinks, newOwnRecordId) {
+  const move = [];
+  const drop = [];
+  const verify = [];
+  const byRecord = new Map(toLinks.map((l) => [l.patientRecordId, l]));
+  fromLinks.forEach((l) => {
+    if (newOwnRecordId && l.patientRecordId === newOwnRecordId) return drop.push(l.id);
+    const existing = byRecord.get(l.patientRecordId);
+    if (!existing) return move.push(l.id);
+    if (!existing.verifiedAt && l.verifiedAt) verify.push({ id: existing.id, verifiedAt: l.verifiedAt, verifiedById: l.verifiedById || null });
+    return drop.push(l.id);
+  });
+  return { move, drop, verify };
 }
 
 /**
@@ -132,4 +164,6 @@ function mergeLinksPlan(keepLinks, removeLinks, ownerUserId) {
   return { move, drop, verify };
 }
 
-module.exports = { nameTokens, namesMatch, samePhone, duplicateReason, findDuplicatePairs, mergePlan, mergeLinksPlan };
+module.exports = {
+  nameTokens, namesMatch, samePhone, duplicateReason, findDuplicatePairs, mergePlan, mergeLinksPlan, transferLinksPlan,
+};

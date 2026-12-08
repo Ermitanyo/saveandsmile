@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const {
-  namesMatch, samePhone, duplicateReason, findDuplicatePairs, mergePlan, mergeLinksPlan,
+  namesMatch, samePhone, duplicateReason, findDuplicatePairs, mergePlan, mergeLinksPlan, transferLinksPlan,
 } = require('../services/duplicateRules');
 const { newInviteCode, normalizeCode, hashCode, inviteUsable } = require('../services/inviteCodes');
 
@@ -32,18 +32,44 @@ test('duplicates: same birth date + similar name, or similar name + same phone w
   // A parent and their Jr. child: same name and phone, but years apart
   assert.strictEqual(duplicateReason(walkIn, { ...online, fullName: 'Juan Santos Jr.', birthDate: '2015-06-01', phone: '09171234567' }), null);
   assert.strictEqual(duplicateReason(walkIn, { ...online, birthDate: '1991-04-02' }), null); // different birth date, different phone
-  assert.strictEqual(duplicateReason({ ...walkIn, userId: 3 }, online), null); // two logins cannot be merged
+  assert.ok(duplicateReason({ ...walkIn, userId: 3 }, online)); // lost the old account, made a new one: still found
   assert.strictEqual(findDuplicatePairs([walkIn, online, { id: 3, fullName: 'Ana Reyes', birthDate: '1990-04-02', userId: null }]).length, 1);
 });
 
-test('merge: fills empty form fields, moves the login, keeps consent; never merges two logins', () => {
+test('merge: fills empty form fields, moves the login, keeps consent', () => {
   const keep = { id: 1, userId: null, fullName: 'Juan Santos', address: 'Talisay', allergyDrug: '', medicalHistory: [], privacyConsent: false, dependentAdult: false };
   const remove = { id: 2, userId: 50, fullName: 'Juan P. Santos', address: 'Cebu', allergyDrug: 'None', medicalHistory: ['none'], privacyConsent: true, privacyConsentAt: 'x', dependentAdult: false };
   const plan = mergePlan(keep, remove);
   assert.strictEqual(plan.ok, true);
   assert.deepStrictEqual(plan.changes, { allergyDrug: 'None', medicalHistory: ['none'], userId: 50, privacyConsent: true, privacyConsentAt: 'x' });
-  assert.strictEqual(mergePlan({ ...keep, userId: 9 }, remove).code, 'TWO_ACCOUNTS');
+  assert.strictEqual(plan.retireUserId, null);
   assert.strictEqual(mergePlan(keep, keep).ok, false);
+});
+
+test('merge with two logins: staff choose the login to keep; the other is retired', () => {
+  const oldAcc = { id: 1, userId: 9, fullName: 'Juan Santos' };
+  const newAcc = { id: 2, userId: 50, fullName: 'Juan Santos' };
+  assert.strictEqual(mergePlan(oldAcc, newAcc).code, 'CHOOSE_ACCOUNT');
+  assert.strictEqual(mergePlan(oldAcc, newAcc, { keepAccountId: 77 }).code, 'CHOOSE_ACCOUNT'); // not one of the two
+  const plan = mergePlan(oldAcc, newAcc, { keepAccountId: 50 }); // keep the old record, use the new login
+  assert.strictEqual(plan.changes.userId, 50);
+  assert.strictEqual(plan.retireUserId, 9);
+  const other = mergePlan(oldAcc, newAcc, { keepAccountId: 9 });
+  assert.strictEqual(other.changes.userId, undefined);
+  assert.strictEqual(other.retireUserId, 50);
+});
+
+test('retired login: the family it booked for moves to the new login', () => {
+  const fromLinks = [
+    { id: 1, patientRecordId: 100, verifiedAt: 'v', verifiedById: 3 }, // child, verified
+    { id: 2, patientRecordId: 200, verifiedAt: null }, // grandmother
+    { id: 3, patientRecordId: 300, verifiedAt: null }, // the new login's own record
+  ];
+  const toLinks = [{ id: 9, patientRecordId: 100, verifiedAt: null }]; // the new login re-added the child
+  const plan = transferLinksPlan(fromLinks, toLinks, 300);
+  assert.deepStrictEqual(plan.move, [2]);
+  assert.deepStrictEqual(plan.drop.sort(), [1, 3]);
+  assert.deepStrictEqual(plan.verify, [{ id: 9, verifiedAt: 'v', verifiedById: 3 }]);
 });
 
 test('merge: family links are de-duplicated and the verified one wins', () => {

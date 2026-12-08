@@ -12,6 +12,7 @@ router.get('/duplicates', requirePermission('patients.merge'), patients.duplicat
 router.get('/:id', requirePermission('patients.view'), patients.getOne);
 router.put('/:id', requirePermission('patients.edit'), patients.update);
 router.post('/:id/merge', requirePermission('patients.merge'), patients.merge);
+router.post('/:id/account', requirePermission('patients.merge'), patients.replaceAccount);
 router.patch('/:id/online-booking', requirePermission('payments.waive'), patients.setOnlineBooking);
 router.post('/:id/guardians', requirePermission('guardians.verify'), patients.linkGuardian);
 router.post('/:id/guardians/:guardianshipId/verify', requirePermission('guardians.verify'), patients.verifyGuardian);

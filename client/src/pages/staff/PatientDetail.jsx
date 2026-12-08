@@ -3,7 +3,7 @@ import { DateTile } from '../../components/AppointmentRow.jsx';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../services/api.js';
 import { fmtDate, fmtTime, todayManila } from '../../lib/format.js';
-import { Alert, Spinner, StatusBadge } from '../../components/ui.jsx';
+import { Alert, ConfirmDialog, Field, Spinner, StatusBadge } from '../../components/ui.jsx';
 import PatientInfoForm, { formToProfile, profileToForm } from '../../components/PatientInfoForm.jsx';
 import PatientIdentityFields, { formToIdentity, identityToForm } from '../../components/PatientIdentityFields.jsx';
 import GuardiansCard from '../../components/GuardiansCard.jsx';
@@ -154,6 +154,10 @@ export default function PatientDetail() {
         </section>
       )}
 
+      {tab === 'record' && can('patients.merge') && (data.isMinor === false || data.age === null) && (
+        <OnlineAccountCard record={record} onChanged={load} notify={notify} />
+      )}
+
       {tab === 'record' && data.strikes && (strikes > 0 || record.onlineBookingOverride) && (
         <MissedVisits patientId={record.id} strikes={data.strikes} override={record.onlineBookingOverride}
           canDecide={can('payments.waive')} onChanged={load} notify={notify} />
@@ -183,6 +187,61 @@ export default function PatientDetail() {
       )}
       <Toast toast={toast} />
     </main>
+  );
+}
+
+// The record is permanent; the online account is only a way in. A patient who lost access to their
+// account (forgotten password, deleted Gmail) makes a new one, and the front desk moves the record to
+// it after checking an ID. The old account is switched off; the family it booked for moves over.
+function OnlineAccountCard({ record, onChanged, notify }) {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const account = record.account;
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await api.post(`/patients/${record.id}/account`, { email });
+      setOpen(false);
+      setEmail('');
+      notify(res.message);
+      onChanged();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card">
+      <div className="card-title">
+        <h2>Online account</h2>
+        <button type="button" className="btn secondary small" onClick={() => { setError(''); setOpen(true); }}>
+          {account ? 'Replace account' : 'Link account'}
+        </button>
+      </div>
+      <p style={{ margin: 0 }}>
+        {account ? <>Signs in with <strong>{account.email}</strong>{account.isActive ? '' : ' (switched off)'}</> : 'No online account. The patient books by phone or walk-in, or a relative books for them.'}
+      </p>
+      <p className="muted small">The patient record stays the same whatever account is used. Lost access to the old account? Let the patient sign up again, then replace it here.</p>
+      {open && (
+        <ConfirmDialog title={account ? 'Replace the online account?' : 'Link an online account?'} confirmLabel={account ? 'Replace account' : 'Link account'}
+          busy={busy} disabled={!email.trim()} onCancel={() => setOpen(false)} onConfirm={save}
+          message={`Check ${record.fullName}'s valid ID first (name and birth date). Then enter the email of the account they use now.`}>
+          <Field id="ra-email" label="Email of their new account">
+            <input id="ra-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          <ul className="small">
+            {account && <li>The old account ({account.email}) is switched off and can no longer sign in.</li>}
+            {account && <li>The children and relatives it booked for move to the new account.</li>}
+            <li>If the new account already made its own patient record, the two records are merged into this one.</li>
+          </ul>
+          <Alert>{error}</Alert>
+        </ConfirmDialog>
+      )}
+    </section>
   );
 }
 

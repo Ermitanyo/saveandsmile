@@ -13,7 +13,8 @@ const { manilaDate, manilaTime } = require('../utils/time');
 const { audit } = require('../services/auditService');
 const { ageOn, isMinor } = require('../services/ageRules');
 const { CARE_NEEDS, relationshipFits } = require('../services/guardianRules');
-const { findDuplicatePairs, mergePlan, mergeLinksPlan } = require('../services/duplicateRules');
+const { findDuplicatePairs } = require('../services/duplicateRules');
+const { mergeRecords, replaceAccount } = require('../services/recordAccounts');
 
 const shapeGuardian = (g) => ({
   id: g.id, relationship: g.relationship, isPrimary: g.isPrimary, active: g.active,
@@ -227,80 +228,61 @@ exports.updateGuardian = asyncHandler(async (req, res) => {
   return ok(res, link, 'Guardian link updated');
 });
 
-// ---- Duplicate records (staff and doctors) ------------------------------------------
-// One person should have one record. Duplicates appear when a walk-in patient later signs up online,
-// or the same person is registered twice. Staff check the person's ID, then merge.
+// ---- Duplicate records and online accounts (staff and doctors) ---------------------
+// The patient record is permanent; an online account is only a way in. Duplicates appear when a
+// walk-in patient later signs up online, or when someone lost their old account and made a new one.
+// Staff check the person's ID, then merge the records or move the record to the new account.
 
 const DUP_FIELDS = ['id', 'fullName', 'birthDate', 'phone', 'guardianPhone', 'userId', 'createdAt'];
 
-// GET /api/patients/duplicates -> [{ a, b, reason }] with visit counts
+// GET /api/patients/duplicates -> [{ a, b, reason, bothHaveAccounts }] with visit counts and account details
 exports.duplicates = asyncHandler(async (req, res) => {
   const records = await PatientRecord.findAll({ attributes: DUP_FIELDS, order: [['id', 'ASC']], raw: true });
   const pairs = findDuplicatePairs(records).slice(0, 100);
   const ids = [...new Set(pairs.flatMap((p) => [p.a.id, p.b.id]))];
-  const counts = ids.length
-    ? await Appointment.findAll({
-      where: { patientRecordId: { [Op.in]: ids } },
-      attributes: ['patientRecordId', [sequelize.fn('COUNT', sequelize.col('id')), 'visits']],
-      group: ['patientRecordId'], raw: true,
-    })
-    : [];
+  const userIds = [...new Set(pairs.flatMap((p) => [p.a.userId, p.b.userId]).filter(Boolean))];
+  const [counts, accounts] = await Promise.all([
+    ids.length
+      ? Appointment.findAll({
+        where: { patientRecordId: { [Op.in]: ids } },
+        attributes: ['patientRecordId', [sequelize.fn('COUNT', sequelize.col('id')), 'visits']],
+        group: ['patientRecordId'], raw: true,
+      })
+      : [],
+    userIds.length ? User.findAll({ where: { id: { [Op.in]: userIds } }, attributes: ['id', 'email', 'createdAt', 'isActive'], raw: true }) : [],
+  ]);
   const visits = new Map(counts.map((c) => [c.patientRecordId, Number(c.visits)]));
-  const side = (r) => ({
-    id: r.id, fullName: r.fullName, birthDate: r.birthDate, phone: r.phone || r.guardianPhone,
-    hasAccount: Boolean(r.userId), visits: visits.get(r.id) || 0, createdAt: r.createdAt,
-  });
-  return ok(res, pairs.map((p) => ({ a: side(p.a), b: side(p.b), reason: p.reason })));
+  const accountOf = new Map(accounts.map((u) => [u.id, u]));
+  const side = (r) => {
+    const acc = r.userId ? accountOf.get(r.userId) : null;
+    return {
+      id: r.id, fullName: r.fullName, birthDate: r.birthDate, phone: r.phone || r.guardianPhone,
+      hasAccount: Boolean(r.userId), visits: visits.get(r.id) || 0, createdAt: r.createdAt,
+      account: acc ? { id: acc.id, email: acc.email, createdAt: acc.createdAt } : null,
+    };
+  };
+  return ok(res, pairs.map((p) => ({ a: side(p.a), b: side(p.b), reason: p.reason, bothHaveAccounts: Boolean(p.a.userId && p.b.userId) })));
 });
 
-// POST /api/patients/:id/merge  { otherId }
+// POST /api/patients/:id/merge  { otherId, keepAccountId? }
 // Keeps record :id and moves everything from otherId onto it (visits, wait list, family links, the
-// login, and any form answers the kept record is missing), then deletes otherId.
+// login, and any form answers the kept record is missing), then deletes otherId. When both have an
+// online account, keepAccountId says which one the patient keeps; the other is switched off.
 exports.merge = asyncHandler(async (req, res) => {
   const keepId = parseId(req.params.id, 'patient ID');
   const removeId = parseId(req.body && req.body.otherId, 'other patient ID');
-  if (keepId === removeId) throw new AppError(400, 'Choose two different patient records.', 'VALIDATION_ERROR');
-
-  const kept = await sequelize.transaction(async (transaction) => {
-    // Lock both rows (lower id first, so two merges never wait on each other forever).
-    const locked = {};
-    for (const id of [Math.min(keepId, removeId), Math.max(keepId, removeId)]) {
-      locked[id] = await PatientRecord.findByPk(id, { lock: transaction.LOCK.UPDATE, transaction });
-    }
-    const keep = locked[keepId];
-    const remove = locked[removeId];
-    if (!keep || !remove) throw new AppError(404, 'We could not find one of these patients.', 'NOT_FOUND');
-
-    const plan = mergePlan(keep.get({ plain: true }), remove.get({ plain: true }));
-    if (!plan.ok) throw new AppError(409, plan.message, plan.code);
-
-    // Family links: one per account, the verified one wins; drop the patient's link to themselves.
-    const ownerUserId = plan.changes.userId || keep.userId || null;
-    const [keepLinks, removeLinks] = await Promise.all([keepId, removeId].map(
-      (id) => Guardianship.findAll({ where: { patientRecordId: id }, transaction }),
-    ));
-    const links = mergeLinksPlan(keepLinks.map((l) => l.get({ plain: true })), removeLinks.map((l) => l.get({ plain: true })), ownerUserId);
-    for (const v of links.verify) {
-      await Guardianship.update({ verifiedAt: v.verifiedAt, verifiedById: v.verifiedById }, { where: { id: v.id }, transaction });
-    }
-    if (links.drop.length) await Guardianship.destroy({ where: { id: { [Op.in]: links.drop } }, transaction });
-    if (links.move.length) await Guardianship.update({ patientRecordId: keepId }, { where: { id: { [Op.in]: links.move } }, transaction });
-
-    // Visits and the wait list follow the person.
-    const [moved] = await Appointment.update({ patientRecordId: keepId }, { where: { patientRecordId: removeId }, transaction });
-    await models.WaitlistEntry.update({ patientRecordId: keepId }, { where: { patientRecordId: removeId }, transaction });
-    await models.FamilyInvite.destroy({ where: { patientRecordId: removeId }, transaction });
-
-    // The login is unique: free it on the removed record before giving it to the kept one.
-    if (plan.changes.userId) await remove.update({ userId: null }, { transaction });
-    await remove.destroy({ transaction });
-    await keep.update(plan.changes, { transaction });
-    await audit({
-      actor: req.user, action: 'patient.merge', entity: 'PatientRecord', entityId: keepId,
-      summary: `Merged duplicate record #${removeId} into this one (${moved} visit${moved === 1 ? '' : 's'} moved${plan.changes.userId ? ', online account linked' : ''})`,
-      transaction,
-    });
-    return keep;
-  });
+  const keepAccountId = req.body && req.body.keepAccountId ? parseId(req.body.keepAccountId, 'account ID') : undefined;
+  const kept = await sequelize.transaction((transaction) => mergeRecords({ keepId, removeId, keepAccountId, actor: req.user, transaction }));
   return ok(res, { id: kept.id }, `Records merged into ${kept.fullName}`);
+});
+
+// POST /api/patients/:id/account  { email }
+// "Lost access to my account": after checking the patient's ID, give this record the account they
+// use now. Their old account (if any) is switched off and the family it booked for moves over.
+// Also used to link a walk-in patient's record to the account they just made.
+exports.replaceAccount = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, 'patient ID');
+  const { email } = new Validator(req.body).email('email').done();
+  const record = await sequelize.transaction((transaction) => replaceAccount({ recordId: id, email, actor: req.user, transaction }));
+  return ok(res, { id: record.id }, `${record.fullName} now signs in with ${email}`);
 });

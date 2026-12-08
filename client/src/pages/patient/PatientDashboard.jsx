@@ -38,7 +38,7 @@ export default function PatientDashboard() {
                 <Empty>
                   No past appointments yet.
                   <span className="muted small" style={{ display: 'block', marginTop: 6 }}>
-                    Visited the clinic before you made this account? Tell the front desk at your next visit and bring a valid ID. They will connect your past visits and patient form to this account.
+                    Visited the clinic before, or lost access to an old account? Tell the front desk at your next visit and bring a valid ID. They will move your patient record, past visits and family to this account.
                   </span>
                 </Empty>
               )

@@ -20,7 +20,7 @@ A shared foundation (login, roles, notifications, audit log) is used by all four
 **Features**
 - Sign up and sign in (Supabase Auth): email confirmation and password reset.
 - Patient information form (the clinic's paper form, in digital form). The starred fields (address, emergency contact, medical history, drug allergy, medication) are required before booking online.
-- **One person, one record:** the patient record (form, visits, no-shows) is what the clinic manages; an account is only a way to book. A person can be booked for from their own account, from a relative's account, or by phone / walk-in with no account at all.
+- **One person, one record:** the patient record (form, visits, no-shows, family links) is permanent and is what the clinic manages; an account is only a way in. A person can be booked for from their own account, from a relative's account, or by phone / walk-in with no account at all. Accounts can be lost (forgotten password, deleted Gmail): the record is never lost with them (see Module 2, Online account).
 - **My family:** add the people you book for:
   - children under 18, and
   - adults who need help (elderly, a disability, other), with a reason and an adult relationship (son or daughter, spouse, grandchild, caregiver…). They are saved as "dependent adults".
@@ -28,7 +28,7 @@ A shared foundation (login, roles, notifications, audit log) is used by all four
 - **Invite codes (no duplicate records):** a relative creates an 8-character code (single use, 7 days, only a hash is stored) and gives it to the other parent or relative, who joins under *My family › Join with a code*. The person who shared the code is notified. Joining is rate limited.
 - **Who can book for you:** an adult patient can invite a family member to book for them (this counts as their consent) and remove them at any time.
 - **Verification ("book now, verify at check-in"):** a new link to a child or a dependent adult can hold one upcoming visit. At the first check-in, staff check the relative's ID and the child's birth certificate (other relatives also bring a parent's authorization letter), or, for an adult, that the patient agrees in person (or an authorization letter / guardianship papers).
-- **Visited before signing up?** New accounts are told to mention it at the front desk; staff merge the old record into the account (Module 2).
+- **Visited before, or lost an old account?** New accounts are told to mention it at the front desk (with a valid ID); staff move the old record, visits and family to the new account (Module 2).
 - **Booking:** choose who the visit is for, the doctor, the service and a free time.
   - The rules box must be agreed to before booking.
   - A ₱200 deposit is paid online through Xendit, and the time is held for 15 minutes.
@@ -69,11 +69,12 @@ A shared foundation (login, roles, notifications, audit log) is used by all four
   - A guardian or relative not yet verified must be checked first (documents for a child, the patient's consent for an adult).
 - **Late arrivals:** a 15-minute grace period, a call log before marking a no-show, an automatic no-show at closing time (the lead doctor can undo it within 24 hours), and strikes: 3 missed visits pause online booking.
 - **Patients:** search, filters, paging. The patient file has a summary, the record sheet (read-only until you press Edit), the appointment history, and family (verify, link a relative's account, mark an adult as "needs help booking").
-- **Possible duplicates:** records that look like the same person (same birth date and a similar name, or a similar name and the same phone with a missing or close birth date). After checking the person's ID, staff **merge** them: visits, wait list, family links and the online account move to the kept record, missing form answers are copied, and the merge is audit-logged. Two records that each have a login are never merged.
+- **Possible duplicates:** records that look like the same person (same birth date and a similar name, or a similar name and the same phone with a missing or close birth date). After checking the person's ID, staff **merge** them: visits, wait list, family links and the online account move to the kept record, missing form answers are copied, and the merge is audit-logged. If both records have a login (the patient lost one and made another), staff choose the login the patient keeps; the other is switched off and the children or relatives it booked for move to the kept login.
+- **Online account (patient file):** link a walk-in patient's record to the account they just made, or **replace** a lost account with the new one after checking the patient's ID. The old account is switched off (it cannot sign in) and its family links move over; if the new account already made its own record, the two are merged.
 
 **Screens:** `pages/staff/*` (StaffDashboard, Appointments, Patients, PatientDetail, Duplicates, ScanCheckin, SignupQr, WalkIn), `components/calendar/AppointmentCalendar.jsx`, `AppointmentRow`, `AppointmentActions`, `SlotPicker`, `PatientPicker`, `GuardiansCard`, `PatientRecordView`.
 
-**API:** `/api/appointments` (clinic side: list, status, reschedule, walk-in, check-in, calls, notes), `/api/waitlist`, `/api/patients` (incl. `/duplicates`, `/:id/merge`), `/api/dashboard`.
+**API:** `/api/appointments` (clinic side: list, status, reschedule, walk-in, check-in, calls, notes), `/api/waitlist`, `/api/patients` (incl. `/duplicates`, `/:id/merge`, `/:id/account`), `/api/dashboard`.
 
 **Tables:** `Appointments`, `PatientRecords`, `ContactLogs`, `WaitlistEntries`, `Guardianships`, `AuditLogs`.
 
@@ -81,7 +82,8 @@ A shared foundation (login, roles, notifications, audit log) is used by all four
 - `services/statusRules.js`: status transitions, timing and strikes.
 - `services/slotEngine.js` and `availabilityService.js`: free times and no double booking. A database lock plus a per-doctor overlap constraint also prevent double booking.
 - `services/checkinCode.js`: signed QR codes.
-- `services/duplicateRules.js`: finding and merging duplicate records.
+- `services/duplicateRules.js`: finding and merging duplicate records, and moving family links to a new login.
+- `services/recordAccounts.js`: applies a merge or an account replacement in one transaction (audit-logged).
 - `services/noShowService.js`: the closing-time sweep.
 
 ---
