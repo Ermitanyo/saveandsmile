@@ -325,6 +325,7 @@ th:last-child { text-align: right; }
 .chip.alert-chip { background: var(--danger-bg); color: var(--danger); }
 .chip.minor { background: var(--warn-bg); color: var(--warn); }
 .chip.info { background: var(--info-bg); color: var(--info); }
+.chip.pending { background: var(--warn-bg); color: var(--warn); }
 .chip.ok { background: var(--success-bg); color: var(--success); }
 .chip.muted-chip { background: #f2f0f4; color: var(--muted); }
 .doctor-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }

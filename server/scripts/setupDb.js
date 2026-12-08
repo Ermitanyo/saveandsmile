@@ -86,6 +86,17 @@ const UPGRADES = [
   { table: 'PatientRecords', column: 'onlineBookingOverride', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "onlineBookingOverride" BOOLEAN NOT NULL DEFAULT false' },
   // Family (December 2026): adults who need someone to book for them
   { table: 'PatientRecords', column: 'careNeed', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "careNeed" VARCHAR(20)' },
+  // Identity verification and imports of old records (December 2026)
+  {
+    table: 'PatientRecords', column: 'identityVerifiedAt',
+    sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "identityVerifiedAt" TIMESTAMP WITH TIME ZONE',
+    // Patients the clinic has already seen (a completed visit) are not "pending verification".
+    then: [`UPDATE "PatientRecords" p SET "identityVerifiedAt" = NOW()
+      WHERE EXISTS (SELECT 1 FROM "Appointments" a WHERE a."patientRecordId" = p.id AND a.status = 'completed')`],
+  },
+  { table: 'PatientRecords', column: 'identityVerifiedById', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "identityVerifiedById" INTEGER' },
+  { table: 'PatientRecords', column: 'legacyNo', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "legacyNo" VARCHAR(40)' },
+  { table: 'PatientRecords', column: 'importedAt', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "importedAt" TIMESTAMP WITH TIME ZONE' },
 ];
 
 async function upgradeColumns() {
@@ -94,6 +105,7 @@ async function upgradeColumns() {
     const columns = await qi.describeTable(u.table);
     if (!columns[u.column]) {
       await sequelize.query(u.sql);
+      for (const sql of u.then || []) await sequelize.query(sql); // one-time fill-in for existing rows
       console.log(`  - added column ${u.table}.${u.column}`);
     }
   }

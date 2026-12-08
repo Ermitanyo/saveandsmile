@@ -69,6 +69,8 @@ function serializeAppointment(appointment, viewer, settings, now = new Date()) {
     out.needsGuardianVerification = needsGuardianVerification({ birthDate: a.patient.birthDate, dependentAdult: a.patient.dependentAdult, link, today: manilaDate(now) });
     out.bookingGuardianRelationship = link ? link.relationship : null;
     out.patientIsMinor = isMinor(a.patient.birthDate, manilaDate(now));
+    // "Pending verification": the front desk checks a valid ID at check-in.
+    out.patientIdentityVerified = Boolean(a.patient.identityVerifiedAt);
     out.needsAuthorizationLetter = Boolean(link && out.patientIsMinor && NEEDS_AUTHORIZATION.includes(link.relationship));
   }
   if (a.patient) delete out.patient.guardianships;
@@ -85,7 +87,7 @@ function serializeAppointment(appointment, viewer, settings, now = new Date()) {
 const appointmentIncludes = (models) => [
   {
     model: models.PatientRecord, as: 'patient',
-    attributes: ['id', 'fullName', 'birthDate', 'phone', 'userId', 'guardianName', 'guardianRelationship', 'guardianPhone', 'dependentAdult'],
+    attributes: ['id', 'fullName', 'birthDate', 'phone', 'userId', 'guardianName', 'guardianRelationship', 'guardianPhone', 'dependentAdult', 'identityVerifiedAt'],
     // Guardian links: is the account that booked a child verified by the clinic yet?
     include: [{ model: models.Guardianship, as: 'guardianships', attributes: ['id', 'accountUserId', 'relationship', 'verifiedAt', 'active'], required: false }],
   },

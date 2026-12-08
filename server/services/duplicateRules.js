@@ -78,7 +78,7 @@ function findDuplicatePairs(records) {
 // Fields of the patient form copied from the removed record when the kept record has them empty.
 // (Identity, ownership and flags are handled separately in mergePlan.)
 const NOT_COPIED = new Set(['id', 'userId', 'createdAt', 'updatedAt', 'createdById', 'privacyConsent', 'privacyConsentAt',
-  'dependentAdult', 'onlineBookingOverride']);
+  'dependentAdult', 'onlineBookingOverride', 'identityVerifiedAt', 'identityVerifiedById']);
 const isEmpty = (v) => v === null || v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0);
 
 /**

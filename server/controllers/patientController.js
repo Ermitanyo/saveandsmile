@@ -28,17 +28,18 @@ const likeOf = (s) => ({ [Op.iLike]: `%${s.replace(/[%_\\]/g, '\\$&')}%` });
 const shapeListItem = (r) => ({
   id: r.id, fullName: r.fullName, birthDate: r.birthDate, sex: r.sex, phone: r.phone, email: r.email,
   hasAccount: Boolean(r.userId), guardianName: r.guardianName, dependentAdult: r.dependentAdult, careNeed: r.careNeed,
+  identityVerified: Boolean(r.identityVerifiedAt), legacyNo: r.legacyNo || null, imported: Boolean(r.importedAt),
   // Filled in by the patient through the QR sign-up form (no staff member and no account behind it).
   selfRegistered: !r.createdById && !r.userId, createdAt: r.createdAt,
 });
 
-// GET /api/patients?search=&account=yes|no&age=minor|adult&source=self|clinic&page=1&pageSize=20
+// GET /api/patients?search=&account=yes|no&age=minor|adult&source=self|clinic&verification=pending|verified&page=1&pageSize=20
 // -> { items, total, page, pageSize }
 exports.list = asyncHandler(async (req, res) => {
   const where = {};
   const and = [];
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
-  if (search) and.push({ [Op.or]: [{ fullName: likeOf(search) }, { phone: likeOf(search) }, { email: likeOf(search) }, { guardianName: likeOf(search) }] });
+  if (search) and.push({ [Op.or]: [{ fullName: likeOf(search) }, { legacyNo: likeOf(search) }, { phone: likeOf(search) }, { email: likeOf(search) }, { guardianName: likeOf(search) }] });
   if (req.query.account === 'yes') and.push({ userId: { [Op.ne]: null } });
   if (req.query.account === 'no') and.push({ userId: null });
   // Minor = born less than 18 years before today (Manila).
@@ -47,6 +48,8 @@ exports.list = asyncHandler(async (req, res) => {
   if (req.query.age === 'minor') and.push({ birthDate: { [Op.gt]: adultCutoff } });
   if (req.query.age === 'adult') and.push({ birthDate: { [Op.lte]: adultCutoff } });
   if (req.query.source === 'self') and.push({ createdById: null, userId: null });
+  if (req.query.verification === 'pending') and.push({ identityVerifiedAt: null });
+  if (req.query.verification === 'verified') and.push({ identityVerifiedAt: { [Op.ne]: null } });
   if (and.length) where[Op.and] = and;
 
   const pageSize = Math.min(Math.max(parseInt(req.query.pageSize, 10) || 20, 1), 100);
@@ -285,4 +288,16 @@ exports.replaceAccount = asyncHandler(async (req, res) => {
   const { email } = new Validator(req.body).email('email').done();
   const record = await sequelize.transaction((transaction) => replaceAccount({ recordId: id, email, actor: req.user, transaction }));
   return ok(res, { id: record.id }, `${record.fullName} now signs in with ${email}`);
+});
+
+// POST /api/patients/:id/verify-identity -> staff saw a valid ID (or the patient is known to the clinic).
+// Usually this happens on its own at check-in; this button is for other times (e.g. a visit with no booking).
+exports.verifyIdentity = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, 'patient ID');
+  const record = await PatientRecord.findByPk(id);
+  if (!record) throw new AppError(404, 'We could not find this patient.', 'NOT_FOUND');
+  if (record.identityVerifiedAt) return ok(res, { identityVerified: true, identityVerifiedAt: record.identityVerifiedAt }, 'Already verified');
+  await record.update({ identityVerifiedAt: new Date(), identityVerifiedById: req.user.id });
+  await audit({ actor: req.user, action: 'patient.verify_identity', entity: 'PatientRecord', entityId: id, summary: 'Identity verified by staff' });
+  return ok(res, { identityVerified: true, identityVerifiedAt: record.identityVerifiedAt }, 'Identity verified');
 });

@@ -16,6 +16,7 @@ import Appointments from './pages/staff/Appointments.jsx';
 import Patients from './pages/staff/Patients.jsx';
 import PatientDetail from './pages/staff/PatientDetail.jsx';
 import Duplicates from './pages/staff/Duplicates.jsx';
+import ImportPatients from './pages/staff/ImportPatients.jsx';
 import Services from './pages/admin/Services.jsx';
 import ClinicHours from './pages/admin/ClinicHours.jsx';
 import Accounts from './pages/admin/Accounts.jsx';
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="/staff/doctor-schedules" element={<Navigate to="/admin/doctor-schedules" replace />} />
           <Route path="/staff/patients/qr" element={clinicOnly(<SignupQr />)} />
           <Route path="/staff/patients/duplicates" element={withPerm('patients.merge', <Duplicates />)} />
+          <Route path="/staff/patients/import" element={withPerm('patients.import', <ImportPatients />)} />
           <Route path="/staff/patients/:id" element={clinicOnly(<PatientDetail />)} />
 
           <Route path="/doctor/schedule" element={withPerm('schedule.own', <MySchedule />)} />

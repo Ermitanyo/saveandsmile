@@ -50,8 +50,16 @@ const PatientRecord = sequelize.define(
     onlineBookingOverride: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     privacyConsentAt: { type: DataTypes.DATE, allowNull: true },
     createdById: { type: DataTypes.INTEGER, allowNull: true },
+    // "Pending verification" until the clinic checks a valid ID (usually at the first check-in;
+    // a child's through the parent's ID and birth certificate). Records imported from the clinic's
+    // own files count as verified.
+    identityVerifiedAt: { type: DataTypes.DATE, allowNull: true },
+    identityVerifiedById: { type: DataTypes.INTEGER, allowNull: true },
+    // Old paper / spreadsheet records brought in by an import
+    legacyNo: { type: DataTypes.STRING(40), allowNull: true },   // the clinic's chart or file number
+    importedAt: { type: DataTypes.DATE, allowNull: true },
   },
-  { tableName: 'PatientRecords', indexes: [{ fields: ['fullName'] }] }
+  { tableName: 'PatientRecords', indexes: [{ fields: ['fullName'] }, { fields: ['birthDate'] }, { fields: ['legacyNo'] }] }
 );
 
 module.exports = PatientRecord;

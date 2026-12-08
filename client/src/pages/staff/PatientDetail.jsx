@@ -48,6 +48,7 @@ export default function PatientDetail() {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState('record');
+  const [verifyOpen, setVerifyOpen] = useState(false);
   const [toast, notify] = useToast();
   const { can } = useAuth();
 
@@ -94,6 +95,21 @@ export default function PatientDetail() {
   const lastVisit = completed[0];
   const strikes = data.strikes ? data.strikes.strikes : 0;
 
+  const verifyIdentity = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/patients/${id}/verify-identity`);
+      setVerifyOpen(false);
+      notify('Identity verified');
+      load();
+    } catch (e) {
+      setMessage(e.message);
+      setVerifyOpen(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const tabBtn = (key, label) => (
     <button type="button" role="tab" className={`tab${tab === key ? ' active' : ''}`} aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>
   );
@@ -102,6 +118,14 @@ export default function PatientDetail() {
     <main className="container page stack">
       <p className="small"><Link to="/staff/patients">← All patients</Link></p>
 
+      {verifyOpen && (
+        <ConfirmDialog
+          title="Verify identity?"
+          message={`You saw a valid ID (or birth certificate for a child) for ${record.fullName}, and the name and birth date match this record.`}
+          confirmLabel="Yes, verified" busy={busy}
+          onCancel={() => setVerifyOpen(false)} onConfirm={verifyIdentity}
+        />
+      )}
       <section className="card patient-head">
         <span className="avatar big" aria-hidden="true">{initials(record.fullName)}</span>
         <div className="patient-head-main">
@@ -110,6 +134,13 @@ export default function PatientDetail() {
             {data.isMinor && <span className="chip minor">Minor</span>}
             {!data.isMinor && record.dependentAdult && <span className="chip info">Needs help booking{record.careNeed ? `: ${careNeedLabel(record.careNeed).split(' (')[0].toLowerCase()}` : ''}</span>}
             <span className={`chip ${data.hasAccount ? 'ok' : 'muted-chip'}`}>{data.hasAccount ? 'Has an online account' : 'No online account'}</span>
+            {record.identityVerifiedAt
+              ? <span className="chip ok" title={`Verified ${new Date(record.identityVerifiedAt).toLocaleDateString('en-PH')}`}>ID verified</span>
+              : <span className="chip pending" title="Made online. Check a valid ID at the next visit.">Pending verification</span>}
+            {record.legacyNo && <span className="chip muted-chip">Old chart no. {record.legacyNo}</span>}
+            {!record.identityVerifiedAt && can('patients.edit') && (
+              <button type="button" className="btn small ghost" onClick={() => setVerifyOpen(true)}>Verify identity</button>
+            )}
             {strikes > 0 && <span className="chip alert-chip">{strikes} missed visit{strikes === 1 ? '' : 's'}</span>}
             {(record.allergyFood || record.allergyDrug) && <span className="chip alert-chip">Allergies</span>}
           </div>

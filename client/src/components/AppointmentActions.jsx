@@ -114,13 +114,14 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
   const [category, setCategory] = useState('');
   const [guardianPresent, setGuardianPresent] = useState(false);
   const [guardianVerified, setGuardianVerified] = useState(false);
+  const [identityChecked, setIdentityChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [slot, setSlot] = useState({ date: '', startTime: '' });
 
   const allowed = appointment.allowedStatuses || [];
   const close = () => {
-    setDialog(null); setReason(''); setCancelType(''); setCategory(''); setGuardianPresent(false); setGuardianVerified(false); setError(''); setSlot({ date: '', startTime: '' });
+    setDialog(null); setReason(''); setCancelType(''); setCategory(''); setGuardianPresent(false); setGuardianVerified(false); setIdentityChecked(false); setError(''); setSlot({ date: '', startTime: '' });
   };
 
   const run = async (fn, message) => {
@@ -144,6 +145,7 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
     cancelType: status === 'cancelled' && appointment.status !== 'pending' ? cancelType : undefined,
     guardianPresent: status === 'arrived' && guardianPresent ? true : undefined,
     guardianVerified: status === 'arrived' && guardianVerified ? true : undefined,
+    identityChecked: status === 'arrived' && identityChecked ? true : undefined,
   }), status === 'arrived' && guardianVerified ? 'Checked in, and the guardian is now verified' : 'Appointment updated');
 
   const reschedule = () => run(
@@ -257,6 +259,17 @@ export default function AppointmentActions({ appointment, onChanged, notify }) {
                 I checked: this relative may book for {appointment.patientName}.
               </label>
               <p className="muted small">If the patient does not agree, do not tick this: open the patient&apos;s record, turn off this relative&apos;s link, then check the patient in.</p>
+            </div>
+          )}
+          {dialog.status === 'arrived' && isStaff && appointment.patientIdentityVerified === false && !(appointment.needsGuardianVerification && appointment.patientIsMinor) && (
+            <div className="verify-box">
+              <strong>Patient record pending verification</strong>
+              <p className="small">This record was made online and the clinic has not seen {appointment.patientName}&apos;s ID yet.</p>
+              <label className="check">
+                <input type="checkbox" checked={identityChecked} onChange={(e) => setIdentityChecked(e.target.checked)} />
+                I checked {appointment.patientName}&apos;s valid ID{appointment.patientIsMinor ? ' (or birth certificate)' : ''}: the name and birth date match.
+              </label>
+              <p className="muted small">No ID today? You can still check them in. The record stays pending until next time.</p>
             </div>
           )}
           {dialog.status === 'no_show' && !appointment.callCount && (

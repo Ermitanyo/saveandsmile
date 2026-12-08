@@ -238,6 +238,9 @@ export default function Family() {
                       : <span className="chip info">Not yet verified by the clinic</span>}
                     {e.profileMissing.length > 0 && <span className="chip alert-chip">Patient form incomplete</span>}
                   </div>
+                  {!e.guardianship.needsVerification && !e.record.identityVerifiedAt && (
+                    <div className="muted small">{`Bring ${first}'s ${e.isMinor ? 'birth certificate' : 'valid ID'} on the first visit so the clinic can confirm their record.`}</div>
+                  )}
                   {e.guardianship.needsVerification && (
                     <div className="muted small">
                       {e.isMinor

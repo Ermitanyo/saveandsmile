@@ -325,6 +325,14 @@ exports.changeStatus = asyncHandler(async (req, res) => {
     await models.Guardianship.update({ verifiedAt: new Date(), verifiedById: req.user.id }, { where: { id: verifyLink.id } });
     await audit({ actor: req.user, action: 'guardian.verify', entity: 'Guardianship', entityId: verifyLink.id, summary: 'Guardian verified at check-in (ID and birth certificate / authorization checked)' });
   }
+  // "Pending verification" patient: the front desk ticked that they checked a valid ID at check-in
+  // (for a child, the guardian check above covers the birth certificate).
+  const idChecked = data.status === 'arrived' && clinic && appointment.patient && !appointment.patient.identityVerifiedAt
+    && (req.body.identityChecked === true || Boolean(verifyLink && isMinor(appointment.patient.birthDate, manilaDate(new Date()))));
+  if (idChecked) {
+    await models.PatientRecord.update({ identityVerifiedAt: new Date(), identityVerifiedById: req.user.id }, { where: { id: appointment.patient.id, identityVerifiedAt: null } });
+    await audit({ actor: req.user, action: 'patient.verify_identity', entity: 'PatientRecord', entityId: appointment.patient.id, summary: 'Identity verified at check-in' });
+  }
   await audit({ actor: req.user, action: 'appointment.status', entity: 'Appointment', entityId: appointment.id, summary: `${previous} -> ${data.status}${data.reason ? ` (${data.reason})` : ''}` });
 
   // Tell the patient (walk-in requests accepted by the doctor are already at the desk: no message).

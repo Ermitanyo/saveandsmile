@@ -7,7 +7,7 @@ import { Alert, Empty, Spinner, Toast } from '../../components/ui.jsx';
 import AppointmentRow from '../../components/AppointmentRow.jsx';
 
 export default function PatientDashboard() {
-  const { user } = useAuth();
+  const { user, ownRecord } = useAuth();
   const { data, loading, error, reload } = useAsync(async () => (await api.get('/dashboard/patient')).data, []);
   const [toast, notify] = useToast();
 
@@ -17,6 +17,12 @@ export default function PatientDashboard() {
         <div><p className="eyebrow">Your appointments</p><h1>Hello, {user.name.split(' ')[0]}</h1><p>Everything you have booked with Save &amp; Smile, in one place.</p></div>
       </div>
 
+      {ownRecord && !ownRecord.identityVerifiedAt && (
+        <Alert type="info">
+          <strong>Bring a valid ID on your first visit.</strong> Your patient record is pending until the front desk checks your ID
+          (for children: a birth certificate). You can book now; this only takes a moment at check-in.
+        </Alert>
+      )}
       {loading && !data && <Spinner />}
       <Alert>{error && error.message}</Alert>
 

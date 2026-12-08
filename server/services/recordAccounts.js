@@ -73,7 +73,8 @@ async function mergeRecords({ keepId, removeId, keepAccountId, actor, transactio
     if (plan.retireUserId === keep.userId) await keep.update({ userId: null }, { transaction });
   }
   await remove.destroy({ transaction });
-  await keep.update(plan.changes, { transaction });
+  // Staff merge only after checking the person's ID, so the kept record is now verified.
+  await keep.update({ ...plan.changes, identityVerifiedAt: new Date(), identityVerifiedById: actor.id }, { transaction });
 
   let familyMoved = 0;
   if (plan.retireUserId) {
@@ -113,7 +114,8 @@ async function replaceAccount({ recordId, email, actor, transaction }) {
   const oldUserId = record.userId;
   // The new login cannot also be linked to this record as a relative.
   await Guardianship.destroy({ where: { accountUserId: account.id, patientRecordId: record.id }, transaction });
-  await record.update({ userId: account.id, email: account.email }, { transaction });
+  // Done at the desk after checking the patient's ID: the record is verified too.
+  await record.update({ userId: account.id, email: account.email, identityVerifiedAt: new Date(), identityVerifiedById: actor.id }, { transaction });
   let familyMoved = 0;
   if (oldUserId) familyMoved = await retireAccount({ fromUserId: oldUserId, toUserId: account.id, newOwnRecordId: record.id, transaction });
   await audit({
