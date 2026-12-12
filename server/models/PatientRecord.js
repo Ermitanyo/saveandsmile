@@ -29,6 +29,8 @@ const PatientRecord = sequelize.define(
     guardianPhone: { type: DataTypes.STRING(30), allowNull: true },
     // Set by staff: an adult who still needs a guardian to book for them.
     dependentAdult: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    // Why a dependent adult needs someone to book for them: elderly, disability or other.
+    careNeed: { type: DataTypes.STRING(20), allowNull: true },
     // Medical history checkboxes from the paper form (keys, see utils/profileFields.js)
     medicalHistory: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
     medicalOther: { type: DataTypes.STRING(255), allowNull: true },
@@ -48,8 +50,16 @@ const PatientRecord = sequelize.define(
     onlineBookingOverride: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     privacyConsentAt: { type: DataTypes.DATE, allowNull: true },
     createdById: { type: DataTypes.INTEGER, allowNull: true },
+    // "Pending verification" until the clinic checks a valid ID (usually at the first check-in;
+    // a child's through the parent's ID and birth certificate). Records imported from the clinic's
+    // own files count as verified.
+    identityVerifiedAt: { type: DataTypes.DATE, allowNull: true },
+    identityVerifiedById: { type: DataTypes.INTEGER, allowNull: true },
+    // Old paper / spreadsheet records brought in by an import
+    legacyNo: { type: DataTypes.STRING(40), allowNull: true },   // the clinic's chart or file number
+    importedAt: { type: DataTypes.DATE, allowNull: true },
   },
-  { tableName: 'PatientRecords', indexes: [{ fields: ['fullName'] }] }
+  { tableName: 'PatientRecords', indexes: [{ fields: ['fullName'] }, { fields: ['birthDate'] }, { fields: ['legacyNo'] }] }
 );
 
 module.exports = PatientRecord;

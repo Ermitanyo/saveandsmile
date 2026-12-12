@@ -48,7 +48,13 @@ export default function SlotPicker({ serviceId, doctorId, value, onChange, exclu
     const [y, m] = month.split('-').map(Number);
     const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
     const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
-    return [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)];
+    const prevDays = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
+    // Whole weeks: the first row starts with the last days of the previous month and the last row
+    // ends with the first days of the next month (shown faded, not clickable), so there are no gaps.
+    const lead = Array.from({ length: first }, (_, i) => ({ other: true, day: prevDays - first + 1 + i }));
+    const own = Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+    const tail = Array.from({ length: (7 - ((first + days) % 7)) % 7 }, (_, i) => ({ other: true, day: i + 1 }));
+    return [...lead, ...own, ...tail];
   }, [month]);
 
   return (
@@ -64,7 +70,7 @@ export default function SlotPicker({ serviceId, doctorId, value, onChange, exclu
           <div className="cal-grid">
             {DOW.map((d, i) => <div key={i} className="cal-dow" aria-hidden="true">{d}</div>)}
             {cells.map((date, i) => {
-              if (!date) return <div key={`e${i}`} className="cal-day empty" />;
+              if (typeof date !== 'string') return <div key={`o${i}`} className="cal-day other-month" aria-hidden="true">{date.day}</div>;
               const available = dates.has(date);
               const selected = date === selectedDate;
               return (

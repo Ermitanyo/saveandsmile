@@ -84,20 +84,40 @@ const UPGRADES = [
   { table: 'Appointments', column: 'strikeWaivedReason', sql: 'ALTER TABLE "Appointments" ADD COLUMN "strikeWaivedReason" VARCHAR(255)' },
   { table: 'Payments', column: 'reasonCategory', sql: 'ALTER TABLE "Payments" ADD COLUMN "reasonCategory" VARCHAR(20)' },
   { table: 'PatientRecords', column: 'onlineBookingOverride', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "onlineBookingOverride" BOOLEAN NOT NULL DEFAULT false' },
+  // Family (December 2026): adults who need someone to book for them
+  { table: 'PatientRecords', column: 'careNeed', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "careNeed" VARCHAR(20)' },
+  // Identity verification and imports of old records (December 2026)
+  {
+    table: 'PatientRecords', column: 'identityVerifiedAt',
+    sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "identityVerifiedAt" TIMESTAMP WITH TIME ZONE',
+    // Patients the clinic has already seen (a completed visit) are not "pending verification".
+    then: [`UPDATE "PatientRecords" p SET "identityVerifiedAt" = NOW()
+      WHERE EXISTS (SELECT 1 FROM "Appointments" a WHERE a."patientRecordId" = p.id AND a.status = 'completed')`],
+  },
+  { table: 'PatientRecords', column: 'identityVerifiedById', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "identityVerifiedById" INTEGER' },
+  { table: 'PatientRecords', column: 'legacyNo', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "legacyNo" VARCHAR(40)' },
+  { table: 'PatientRecords', column: 'importedAt', sql: 'ALTER TABLE "PatientRecords" ADD COLUMN "importedAt" TIMESTAMP WITH TIME ZONE' },
 ];
+
+// Runs BEFORE sync() too: sync() also adds missing indexes to existing tables, and an index on a new
+// column fails if the column is not there yet. A table that does not exist yet is skipped (sync creates it whole).
+async function describeIfExists(qi, table) {
+  try { return await qi.describeTable(table); } catch (e) { return null; }
+}
 
 async function upgradeColumns() {
   const qi = sequelize.getQueryInterface();
   for (const u of UPGRADES) {
-    const columns = await qi.describeTable(u.table);
-    if (!columns[u.column]) {
+    const columns = await describeIfExists(qi, u.table);
+    if (columns && !columns[u.column]) {
       await sequelize.query(u.sql);
+      for (const sql of u.then || []) await sequelize.query(sql); // one-time fill-in for existing rows
       console.log(`  - added column ${u.table}.${u.column}`);
     }
   }
   // Passwords moved to Supabase Auth: the old password column must allow empty values.
-  const users = await qi.describeTable('Users');
-  if (users.passwordHash && users.passwordHash.allowNull === false) {
+  const users = await describeIfExists(qi, 'Users');
+  if (users && users.passwordHash && users.passwordHash.allowNull === false) {
     await sequelize.query('ALTER TABLE "Users" ALTER COLUMN "passwordHash" DROP NOT NULL');
     console.log('  - Users.passwordHash is now optional (logins are in Supabase Auth)');
   }
@@ -268,8 +288,9 @@ async function main() {
     await qi.dropAllEnums();
   }
 
-  await sequelize.sync(); // creates any missing tables; never touches existing data
-  await upgradeColumns();
+  await upgradeColumns(); // new columns on existing tables first (see upgradeColumns)
+  await sequelize.sync(); // creates any missing tables and indexes; never touches existing data
+  await upgradeColumns(); // again, for anything that depends on a table sync just created
   await migrateDaysOff();
   console.log('Tables are ready.');
   await addNoOverlapConstraint();

@@ -4,6 +4,7 @@ import { api, qs } from '../../services/api.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useToast } from '../../hooks/useToast.js';
 import { ageFrom } from '../../lib/format.js';
+import { useAuth } from '../../hooks/AuthContext.jsx';
 import { Alert, Empty, Field, Modal, Spinner, Toast } from '../../components/ui.jsx';
 import PatientInfoForm, { emptyProfile, formToProfile } from '../../components/PatientInfoForm.jsx';
 import PatientIdentityFields, { emptyIdentity, formToIdentity } from '../../components/PatientIdentityFields.jsx';
@@ -49,7 +50,7 @@ function AddPatientModal({ onClose, onCreated }) {
   );
 }
 
-const EMPTY_FILTERS = { search: '', account: '', age: '', source: '', sort: 'name' };
+const EMPTY_FILTERS = { search: '', account: '', age: '', source: '', verification: '', sort: 'name' };
 const PAGE_SIZE = 20;
 
 export default function Patients() {
@@ -60,6 +61,7 @@ export default function Patients() {
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(Boolean(location.state?.register));
   const [toast, notify] = useToast();
+  const { can } = useAuth();
   const { data, loading, error, reload } = useAsync(
     async () => (await api.get(`/patients${qs({ ...applied, page, pageSize: PAGE_SIZE })}`)).data,
     [applied, page],
@@ -78,6 +80,8 @@ export default function Patients() {
       <div className="page-header">
         <div><h1>Patients</h1><p>Patient records and information forms. Click a patient to open their record.</p></div>
         <div className="row">
+          {can('patients.import') && <Link className="btn secondary" to="/staff/patients/import">Import old records</Link>}
+          {can('patients.merge') && <Link className="btn secondary" to="/staff/patients/duplicates">Possible duplicates</Link>}
           <Link className="btn secondary" to="/staff/patients/qr">Sign-up QR</Link>
           <button type="button" className="btn" onClick={() => setAdding(true)}>+ Register patient</button>
         </div>
@@ -85,7 +89,7 @@ export default function Patients() {
 
       <form className="card filter-card" onSubmit={apply}>
         <div className="filter-bar">
-          <Field id="p-search" label="Search"><input id="p-search" type="search" placeholder="Name, mobile, email or guardian" value={filters.search} onChange={set('search')} /></Field>
+          <Field id="p-search" label="Search"><input id="p-search" type="search" placeholder="Name, old chart no., mobile, email or guardian" value={filters.search} onChange={set('search')} /></Field>
           <Field id="p-age" label="Age">
             <select id="p-age" value={filters.age} onChange={set('age')}>
               <option value="">All ages</option><option value="minor">Minors (under 18)</option><option value="adult">Adults</option>
@@ -99,6 +103,11 @@ export default function Patients() {
           <Field id="p-source" label="Registered by">
             <select id="p-source" value={filters.source} onChange={set('source')}>
               <option value="">Anyone</option><option value="self">Self-registered (QR)</option>
+            </select>
+          </Field>
+          <Field id="p-verification" label="ID check">
+            <select id="p-verification" value={filters.verification} onChange={set('verification')}>
+              <option value="">Any</option><option value="pending">Pending verification</option><option value="verified">Verified</option>
             </select>
           </Field>
           <Field id="p-sort" label="Sort">
@@ -129,7 +138,8 @@ export default function Patients() {
                         onKeyDown={(e) => { if (e.key === 'Enter') open(p); }} aria-label={`Open ${p.fullName}`}>
                         <td className="cell-title">{p.fullName}
                           {age !== '' && Number(age) < 18 && <span className="chip minor" style={{ marginLeft: 6 }}>Minor</span>}
-                          {p.selfRegistered && <span className="chip info" style={{ marginLeft: 6 }} title="Filled in by the patient through the QR form">Self-registered</span>}</td>
+                          {p.selfRegistered && <span className="chip info" style={{ marginLeft: 6 }} title="Filled in by the patient through the QR form">Self-registered</span>}
+                          {!p.identityVerified && <span className="chip pending" style={{ marginLeft: 6 }} title="Check a valid ID at the next visit">Pending verification</span>}</td>
                         <td data-label="Age">{age === '' ? '—' : age}</td>
                         <td data-label="Mobile">{p.phone || (p.guardianName ? `${p.guardianName} (guardian)` : '—')}</td>
                         <td data-label="Online account">{p.hasAccount ? 'Yes' : 'No'}</td>

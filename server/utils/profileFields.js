@@ -16,7 +16,7 @@ const CIVIL_STATUS = ['single', 'married', 'widowed', 'separated', 'other'];
 
 const TEXT_FIELDS = {
   civilStatus: 30, occupation: 120, address: 255, telephone: 30, officeAddress: 255, officeTelephone: 30,
-  responsiblePerson: 120, emergencyContactName: 120, emergencyContactPhone: 30, medicalOther: 255,
+  responsiblePerson: 120, emergencyContactName: 120, medicalOther: 255,
   medications: 255, allergyFood: 255, allergyDrug: 255, hospitalizationNotes: 255, physicianName: 120,
   physicianContact: 120, lastDentalVisit: 120,
 };
@@ -40,6 +40,7 @@ function parseProfile(body) {
 
   Object.entries(TEXT_FIELDS).forEach(([field, max]) => v.string(field, { required: false, max }));
   // string(required:false) stores null for missing values; drop the ones that were not sent
+  if (v.has('emergencyContactPhone')) v.phone('emergencyContactPhone', { required: false });
   Object.keys(TEXT_FIELDS).forEach((f) => { if (!v.has(f)) delete v.data[f]; });
 
   if (v.has('civilStatus') && v.body.civilStatus) {

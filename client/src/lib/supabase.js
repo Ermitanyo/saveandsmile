@@ -6,6 +6,11 @@ import { createClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL;
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
+// Read before Supabase clears it: did this page open from an email link ("signup" = confirm email)?
+// If Supabase sends the link to the home page instead of /auth/callback, App still takes them home.
+export const emailLinkType = typeof window === 'undefined' ? null
+  : new URLSearchParams(window.location.hash.slice(1)).get('type');
+
 export const supabase = url && publishableKey
   ? createClient(url, publishableKey, {
     auth: {

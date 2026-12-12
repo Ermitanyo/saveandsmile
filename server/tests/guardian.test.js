@@ -13,7 +13,7 @@ test('adding a child: allowed for a parent with a plausible age gap', () => {
 });
 
 test('adding a child: adults, future dates, impossible ages, duplicates and too many are refused', () => {
-  assert.strictEqual(checkNewDependent({ ...base, childBirthDate: '1965-01-01' }).code, 'ADULT_NOT_ALLOWED'); // e.g. their mother
+  assert.strictEqual(checkNewDependent({ ...base, childBirthDate: '1965-01-01' }).code, 'CARE_NEED_REQUIRED'); // an adult needs a reason
   assert.strictEqual(checkNewDependent({ ...base, childBirthDate: '2027-01-01' }).field, 'birthDate');
   assert.strictEqual(checkNewDependent({ ...base, guardianBirthDate: '2019-01-01' }).field, 'birthDate'); // child older than guardian
   assert.strictEqual(checkNewDependent({ ...base, guardianBirthDate: '2008-01-01', childBirthDate: '2016-01-01' }).field, 'birthDate'); // parent only 8 years older
@@ -38,6 +38,28 @@ test('booking: one upcoming visit until the guardian is verified', () => {
   assert.strictEqual(checkUnverifiedLimit({ link, upcomingCount: 1 }).code, 'GUARDIAN_NOT_VERIFIED');
   assert.strictEqual(checkUnverifiedLimit({ link: { verifiedAt: new Date() }, upcomingCount: 3 }).ok, true);
   assert.strictEqual(checkUnverifiedLimit({ link: null, upcomingCount: 3 }).ok, true); // own record
+});
+
+test('adding an adult who needs help: needs a reason and an adult relationship', () => {
+  const adult = { guardianBirthDate: '1990-05-01', patientBirthDate: '1950-02-02', relationship: 'son or daughter', careNeed: 'elderly', existingCount: 0, duplicate: false, today };
+  assert.strictEqual(checkNewDependent(adult).ok, true);
+  assert.strictEqual(checkNewDependent({ ...adult, careNeed: undefined }).code, 'CARE_NEED_REQUIRED');
+  assert.strictEqual(checkNewDependent({ ...adult, careNeed: 'disability', relationship: 'caregiver' }).ok, true);
+  assert.strictEqual(checkNewDependent({ ...adult, careNeed: 'disability', relationship: 'mother', patientBirthDate: '2000-01-01', guardianBirthDate: '1970-01-01' }).ok, true); // adult child with a disability
+  // "son or daughter" of someone only 5 years older does not fit
+  assert.strictEqual(checkNewDependent({ ...adult, patientBirthDate: '1985-01-01' }).field, 'birthDate');
+  // child-only relationships and adult-only relationships are kept apart
+  assert.strictEqual(checkNewDependent({ ...base, relationship: 'spouse' }).field, 'relationship');
+  assert.strictEqual(checkNewDependent({ ...adult, relationship: 'grandparent' }).field, 'relationship');
+  assert.strictEqual(checkNewDependent({ ...adult, duplicate: true }).code, 'ALREADY_REGISTERED');
+});
+
+test('verification: children and dependent adults booked by a relative; not an adult who invited them', () => {
+  const link = { accountUserId: 7, verifiedAt: null, active: true };
+  assert.strictEqual(needsGuardianVerification({ birthDate: '1950-02-02', dependentAdult: true, link, today }), true);
+  assert.strictEqual(needsGuardianVerification({ birthDate: '1950-02-02', dependentAdult: false, link, today }), false);
+  assert.strictEqual(checkUnverifiedLimit({ link, upcomingCount: 1, needsVerification: false }).ok, true);
+  assert.strictEqual(checkUnverifiedLimit({ link, upcomingCount: 1, needsVerification: true }).code, 'GUARDIAN_NOT_VERIFIED');
 });
 
 test('patient information form: required fields', () => {

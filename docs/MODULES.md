@@ -6,7 +6,7 @@ A shared foundation (login, roles, notifications, audit log) is used by all four
 
 | # | Module | Main users | In one sentence |
 |---|---|---|---|
-| 1 | Patient Portal | Patients, parents / guardians | Patients register, keep their patient form, add their children and book and pay online. |
+| 1 | Patient Portal | Patients, parents / guardians, relatives | Patients register, keep their patient form, add the family members they book for and book and pay online. |
 | 2 | Appointments & Front Desk | Front-desk staff, doctors | The clinic runs the day: calendar, phone bookings, walk-ins, check-in, visit statuses, no-shows. |
 | 3 | Doctor Schedules & Leave | Doctors, lead doctor | Doctors request time off; the lead doctor approves it, and approved leave is removed from booking. |
 | 4 | Administration & Reports | Lead doctor / admin | Services and durations, clinic hours and booking rules, staff accounts, payments and reports. |
@@ -15,13 +15,20 @@ A shared foundation (login, roles, notifications, audit log) is used by all four
 
 ## Module 1: Patient Portal
 
-**Who:** patients (18+) and parents or guardians booking for their children.
+**Who:** patients (18+), parents or guardians booking for their children, and relatives booking for an adult who needs help.
 
 **Features**
 - Sign up and sign in (Supabase Auth): email confirmation and password reset.
 - Patient information form (the clinic's paper form, in digital form). The starred fields (address, emergency contact, medical history, drug allergy, medication) are required before booking online.
-- **My family:** add children under 18. Adults cannot be added; they need their own account. The patient form is required, the ages must be plausible, and the same child cannot be added twice. There is a limit of 10 children.
-- **Guardian verification ("book now, verify at check-in"):** a new guardian can hold one upcoming visit per child. At the first check-in, staff check the guardian's ID and the child's birth certificate (other relatives also bring a parent's authorization letter), and the link becomes verified.
+- **One person, one record:** the patient record (form, visits, no-shows, family links) is permanent and is what the clinic manages; an account is only a way in. A person can be booked for from their own account, from a relative's account, or by phone / walk-in with no account at all. Accounts can be lost (forgotten password, deleted Gmail): the record is never lost with them (see Module 2, Online account).
+- **My family:** add the people you book for:
+  - children under 18, and
+  - adults who need help (elderly, a disability, other), with a reason and an adult relationship (son or daughter, spouse, grandchild, caregiver…). They are saved as "dependent adults".
+  - The patient form is required, the ages must fit the relationship, and the same person cannot be added twice (names are compared without middle initials or accents). Limit: 10 people.
+- **Invite codes (no duplicate records):** a relative creates an 8-character code (single use, 7 days, only a hash is stored) and gives it to the other parent or relative, who joins under *My family › Join with a code*. The person who shared the code is notified. Joining is rate limited.
+- **Who can book for you:** an adult patient can invite a family member to book for them (this counts as their consent) and remove them at any time.
+- **Verification ("book now, verify at check-in"):** a new link to a child or a dependent adult can hold one upcoming visit. At the first check-in, staff check the relative's ID and the child's birth certificate (other relatives also bring a parent's authorization letter), or, for an adult, that the patient agrees in person (or an authorization letter / guardianship papers).
+- **Visited before, or lost an old account?** New accounts are told to mention it at the front desk (with a valid ID); staff move the old record, visits and family to the new account (Module 2).
 - **Booking:** choose who the visit is for, the doctor, the service and a free time.
   - The rules box must be agreed to before booking.
   - A ₱200 deposit is paid online through Xendit, and the time is held for 15 minutes.
@@ -29,13 +36,14 @@ A shared foundation (login, roles, notifications, audit log) is used by all four
 
 **Screens:** `pages/Register.jsx`, `Login.jsx`, `pages/patient/*` (PatientDashboard, BookAppointment, Family, Profile, Notifications, PaymentResult, CompletePatientForm).
 
-**API:** `/api/auth`, `/api/users/me`, `/api/family`, `/api/availability`, `/api/appointments` (patient side), `/api/payments/appointment/:id/checkout`, `/api/notifications`.
+**API:** `/api/auth`, `/api/users/me`, `/api/family` (incl. `/:id/invite`, `/join`, `/me/bookers/:id`), `/api/availability`, `/api/appointments` (patient side), `/api/payments/appointment/:id/checkout`, `/api/notifications`.
 
-**Tables:** `Users`, `PatientRecords`, `Guardianships`, `Appointments`, `Payments`, `Notifications`.
+**Tables:** `Users`, `PatientRecords`, `Guardianships`, `FamilyInvites`, `Appointments`, `Payments`, `Notifications`.
 
 **Business rules (with unit tests):**
 - `services/ageRules.js`: age of majority and guardian booking.
-- `services/guardianRules.js`: family policy and required form fields.
+- `services/guardianRules.js`: family policy (children and adults who need help), verification and required form fields.
+- `services/inviteCodes.js`: invite codes.
 - `services/paymentRules.js`: deposit, hold and refunds.
 - `services/statusRules.js`: patient rescheduling.
 
@@ -58,13 +66,17 @@ A shared foundation (login, roles, notifications, audit log) is used by all four
   - The server enforces every step: who may do it, and when.
 - **Check-in:** scan the patient's QR code with the camera, or press Check in.
   - For minors, a guardian must be present.
-  - A guardian not yet verified must show their documents first.
+  - A guardian or relative not yet verified must be checked first (documents for a child, the patient's consent for an adult).
 - **Late arrivals:** a 15-minute grace period, a call log before marking a no-show, an automatic no-show at closing time (the lead doctor can undo it within 24 hours), and strikes: 3 missed visits pause online booking.
-- **Patients:** search, filters, paging. The patient file has a summary, the record sheet (read-only until you press Edit), the appointment history, and guardians (verify, or link a parent's account).
+- **Patients:** search, filters, paging. The patient file has a summary, the record sheet (read-only until you press Edit), the appointment history, and family (verify, link a relative's account, mark an adult as "needs help booking").
+- **Pending verification:** a record made online (by the patient or a relative) is "Pending verification" until the clinic sees a valid ID (a birth certificate for a child). Patients can still book; the dashboard reminds them to bring an ID. At check-in staff tick "I checked the ID" and the record becomes verified (no ID today: check in anyway, it stays pending). A child is verified together with the guardian check. Staff can also press **Verify identity** on the patient page, and filter the patient list by "Pending verification". Records the clinic imports or merges after an ID check are verified.
+- **Import old records:** paper charts typed into Excel (saved as CSV) or another program’s export. Staff download a template or use their own sheet (Name or Last/First name; birth date, sex, mobile, chart number and other columns if present), see a preview of every row first, then import in one step. Each row is: **new** (added, verified), **already on file** (same name and birth date: not added; missing details filled in if staff choose), **imported before** (same chart number), **repeated in the file**, **check later** (looks like an existing record, or matches an online account that is not verified yet: added and listed under Possible duplicates, so chart data never goes into an unchecked account), or **cannot import** (shown with the reason, e.g. an unreadable birth date). Dates like 03/15/1990, 1990-03-15, March 15, 1990 and Excel date numbers are understood; "DELA CRUZ, JUAN" becomes "Juan Dela Cruz". Uploading the same file twice adds nobody. Audit-logged.
+- **Possible duplicates:** records that look like the same person (same birth date and a similar name, or a similar name and the same phone with a missing or close birth date). After checking the person's ID, staff **merge** them: visits, wait list, family links and the online account move to the kept record, missing form answers are copied, and the merge is audit-logged. If both records have a login (the patient lost one and made another), staff choose the login the patient keeps; the other is switched off and the children or relatives it booked for move to the kept login.
+- **Online account (patient file):** link a walk-in patient's record to the account they just made, or **replace** a lost account with the new one after checking the patient's ID. The old account is switched off (it cannot sign in) and its family links move over; if the new account already made its own record, the two are merged.
 
-**Screens:** `pages/staff/*` (StaffDashboard, Appointments, Patients, PatientDetail, ScanCheckin, SignupQr, WalkIn), `components/calendar/AppointmentCalendar.jsx`, `AppointmentRow`, `AppointmentActions`, `SlotPicker`, `PatientPicker`, `GuardiansCard`, `PatientRecordView`.
+**Screens:** `pages/staff/*` (StaffDashboard, Appointments, Patients, PatientDetail, Duplicates, ScanCheckin, SignupQr, WalkIn), `components/calendar/AppointmentCalendar.jsx`, `AppointmentRow`, `AppointmentActions`, `SlotPicker`, `PatientPicker`, `GuardiansCard`, `PatientRecordView`.
 
-**API:** `/api/appointments` (clinic side: list, status, reschedule, walk-in, check-in, calls, notes), `/api/waitlist`, `/api/patients`, `/api/dashboard`.
+**API:** `/api/appointments` (clinic side: list, status, reschedule, walk-in, check-in, calls, notes), `/api/waitlist`, `/api/patients` (incl. `/duplicates`, `/:id/merge`, `/:id/account`), `/api/dashboard`.
 
 **Tables:** `Appointments`, `PatientRecords`, `ContactLogs`, `WaitlistEntries`, `Guardianships`, `AuditLogs`.
 
@@ -72,6 +84,9 @@ A shared foundation (login, roles, notifications, audit log) is used by all four
 - `services/statusRules.js`: status transitions, timing and strikes.
 - `services/slotEngine.js` and `availabilityService.js`: free times and no double booking. A database lock plus a per-doctor overlap constraint also prevent double booking.
 - `services/checkinCode.js`: signed QR codes.
+- `services/importRules.js`: reading the CSV, understanding column names and dates, and deciding what happens to each row (`controllers/importController.js` runs it).
+- `services/duplicateRules.js`: finding and merging duplicate records, and moving family links to a new login.
+- `services/recordAccounts.js`: applies a merge or an account replacement in one transaction (audit-logged).
 - `services/noShowService.js`: the closing-time sweep.
 
 ---

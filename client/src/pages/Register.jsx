@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/AuthContext.jsx';
 import { authConfigured } from '../lib/supabase.js';
-import { Alert, Field, TextInput } from '../components/ui.jsx';
+import { Alert, Field, TextInput, MobileInput } from '../components/ui.jsx';
 import { checkPatientForm, checkPassword } from '../lib/patientForm.js';
 
 // Account + patient form in one step. The patient form is only filled in here (for yourself)
@@ -81,7 +81,7 @@ export default function Register() {
                 <option value="other">Other</option>
               </select>
             </Field>
-            <TextInput id="phone" label="Mobile number" type="tel" autoComplete="tel" value={form.phone} error={errors.phone} onChange={set('phone')} required />
+            <MobileInput id="phone" label="Mobile number" value={form.phone} error={errors.phone} onChange={set('phone')} required />
           </div>
           <h2 className="h-small">Sign-in details</h2>
           <div className="form-grid">

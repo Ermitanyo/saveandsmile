@@ -27,14 +27,16 @@ async function authHeader() {
 
 // Small wrapper around fetch for talking to the Express API. The login token goes in the
 // Authorization header; the API checks it with Supabase's public key.
-async function request(method, url, body) {
+// opts.csv: send body as CSV text instead of JSON. opts.text: return the answer as text (a file download).
+async function request(method, url, body, opts = {}) {
   let res;
   try {
-    const headers = { ...(await authHeader()), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) };
+    const type = opts.csv ? 'text/csv' : 'application/json';
+    const headers = { ...(await authHeader()), ...(body !== undefined ? { 'Content-Type': type } : {}) };
     res = await fetch(`/api${url}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : (opts.csv ? body : JSON.stringify(body)),
     });
   } catch (e) {
     const err = new Error('We could not connect. Please check your internet connection and try again.');
@@ -42,6 +44,7 @@ async function request(method, url, body) {
     throw err;
   }
 
+  if (opts.text && res.ok) return res.text();
   let json = null;
   try { json = await res.json(); } catch (e) { /* empty body */ }
 
@@ -61,6 +64,8 @@ export const api = {
   put: (url, body = {}) => request('PUT', url, body),
   patch: (url, body = {}) => request('PATCH', url, body),
   delete: (url) => request('DELETE', url),
+  postCsv: (url, text) => request('POST', url, text, { csv: true }),
+  getText: (url) => request('GET', url, undefined, { text: true }),
 };
 
 export const qs = (params) => {

@@ -18,10 +18,11 @@ export const StatusBadge = ({ status }) => (
 );
 
 // A labelled form field. `error` is shown under the input and linked for screen readers.
-export function Field({ id, label, error, hint, children }) {
+// `required` adds a red * after the label (screen readers hear "required" from the input itself).
+export function Field({ id, label, error, hint, required, children }) {
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>{label}{required && <span className="req-mark" aria-hidden="true"> *</span>}</label>
       {children}
       {hint && <span className="hint">{hint}</span>}
       {error && <span className="error" id={`${id}-error`} role="alert">{error}</span>}
@@ -31,13 +32,23 @@ export function Field({ id, label, error, hint, children }) {
 
 export function TextInput({ id, label, error, hint, value, onChange, type = 'text', required, ...rest }) {
   return (
-    <Field id={id} label={label} error={error} hint={hint}>
+    <Field id={id} label={label} error={error} hint={hint} required={required}>
       <input
         id={id} type={type} value={value ?? ''} required={required}
         aria-invalid={error ? 'true' : 'false'} aria-describedby={error ? `${id}-error` : undefined}
         onChange={(e) => onChange(e.target.value)} {...rest}
       />
     </Field>
+  );
+}
+
+// Philippine mobile number: 11 digits starting with 09 (e.g. 09171234567). Only digits can be typed.
+export function MobileInput({ hint = 'e.g. 09171234567', onChange, ...rest }) {
+  return (
+    <TextInput
+      type="tel" inputMode="numeric" autoComplete="tel" maxLength={11} pattern="09[0-9]{9}" placeholder="09XXXXXXXXX"
+      title="11 digits starting with 09" hint={hint} onChange={(v) => onChange(v.replace(/\D/g, '').slice(0, 11))} {...rest}
+    />
   );
 }
 

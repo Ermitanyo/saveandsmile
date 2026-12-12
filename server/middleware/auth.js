@@ -2,8 +2,8 @@ const { sequelize, User, DoctorProfile, PatientRecord } = require('../models');
 const AppError = require('../utils/AppError');
 const asyncHandler = require('../utils/asyncHandler');
 const { can, isClinicRole } = require('../services/permissions');
-const { verifyAccessToken } = require('../services/supabaseAuth');
-const { ownRecordFromSignup } = require('../services/accountRules');
+const { verifyAccessToken, loginInfo } = require('../services/supabaseAuth');
+const { ownRecordFromSignup, relinkDecision } = require('../services/accountRules');
 const { audit } = require('../services/auditService');
 const { manilaDate } = require('../utils/time');
 
@@ -24,10 +24,8 @@ async function createPatientAccount(claims) {
   const meta = claims.user_metadata || {};
   const email = String(claims.email || '').toLowerCase();
   if (!email) throw new AppError(401, 'Please sign in to continue.', 'UNAUTHENTICATED');
-  if (await User.findOne({ where: { email } })) {
-    // An older clinic account with this email that is not linked to Supabase yet.
-    throw new AppError(409, 'This email belongs to an existing clinic account. Please contact the clinic to link it.', 'EMAIL_TAKEN');
-  }
+  const existing = await User.findOne({ where: { email } });
+  if (existing) return relinkAccount(existing, claims);
   const record = ownRecordFromSignup(meta, manilaDate(new Date()));
   try {
     return await sequelize.transaction(async (transaction) => {
@@ -46,6 +44,24 @@ async function createPatientAccount(claims) {
     if (err.name === 'SequelizeUniqueConstraintError') return User.findOne({ where: { authUserId: claims.sub } });
     throw err;
   }
+}
+
+/**
+ * The email already has an app account. Usually the person's old login was deleted in Supabase and they
+ * signed up again with the same email: give them their account back (with their patient record and family)
+ * instead of a dead end. The rules are in relinkDecision (services/accountRules.js).
+ */
+async function relinkAccount(account, claims) {
+  const old = account.authUserId ? await loginInfo(account.authUserId) : { exists: false };
+  const oldLogin = !account.authUserId ? 'none' : old === null ? 'unknown' : old.exists ? 'exists' : 'gone';
+  const fresh = await loginInfo(claims.sub);
+  const decision = relinkDecision({ account, oldLogin, newEmailConfirmed: Boolean(fresh && fresh.emailConfirmed) });
+  if (!decision.ok) throw new AppError(409, decision.message, decision.code);
+  await sequelize.transaction(async (transaction) => {
+    await account.update({ authUserId: claims.sub }, { transaction });
+    await audit({ actor: account, action: 'account.relink', entity: 'User', entityId: account.id, summary: 'Signed up again with the same confirmed email; linked to the new login', transaction });
+  });
+  return account;
 }
 
 /** The app account for a verified Supabase login, loaded fresh (deactivation applies at once). */

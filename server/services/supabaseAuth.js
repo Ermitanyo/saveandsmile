@@ -90,6 +90,21 @@ async function deleteLogin(authUserId) {
   try { await adminClient().deleteUser(authUserId); } catch (e) { /* ignore */ }
 }
 
+/**
+ * What Supabase knows about a login: { exists, emailConfirmed }, or null when it cannot be checked
+ * (no SUPABASE_SECRET_KEY, or Supabase did not answer).
+ */
+async function loginInfo(authUserId) {
+  if (!config.supabase.url || !config.supabase.secretKey) return null;
+  try {
+    const { data, error } = await adminClient().getUserById(authUserId);
+    if (error) return error.status === 404 || /not.?found/i.test(error.message || '') ? { exists: false, emailConfirmed: false } : null;
+    return { exists: Boolean(data && data.user), emailConfirmed: Boolean(data && data.user && data.user.email_confirmed_at) };
+  } catch (e) {
+    return null;
+  }
+}
+
 const adminConfigured = () => Boolean(config.supabase.url && config.supabase.secretKey);
 
-module.exports = { verifyAccessToken, createConfirmedLogin, deleteLogin, findAuthUserByEmail, adminConfigured };
+module.exports = { verifyAccessToken, createConfirmedLogin, deleteLogin, findAuthUserByEmail, adminConfigured, loginInfo };
