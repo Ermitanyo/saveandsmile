@@ -26,3 +26,21 @@ test('incomplete sign-up data does not create a record (patient finishes the for
   assert.strictEqual(R.ownRecordFromSignup(undefined, today), null);
   assert.ok(R.ownRecordFromSignup(good, today));
 });
+
+// --- Signing up again with the same email (old login deleted) ---
+const { relinkDecision } = require('../services/accountRules');
+
+const patientAcc = { role: 'patient', isActive: true };
+test('relink: deleted old login + confirmed new email gets the account back', () => {
+  assert.deepStrictEqual(relinkDecision({ account: patientAcc, oldLogin: 'gone', newEmailConfirmed: true }), { ok: true });
+  assert.deepStrictEqual(relinkDecision({ account: patientAcc, oldLogin: 'none', newEmailConfirmed: true }), { ok: true });
+});
+test('relink: refused while the old login still exists or cannot be checked', () => {
+  assert.strictEqual(relinkDecision({ account: patientAcc, oldLogin: 'exists', newEmailConfirmed: true }).code, 'EMAIL_TAKEN');
+  assert.strictEqual(relinkDecision({ account: patientAcc, oldLogin: 'unknown', newEmailConfirmed: true }).code, 'EMAIL_TAKEN');
+});
+test('relink: needs a confirmed email; never for clinic accounts or replaced logins', () => {
+  assert.strictEqual(relinkDecision({ account: patientAcc, oldLogin: 'gone', newEmailConfirmed: false }).code, 'EMAIL_NOT_CONFIRMED');
+  assert.strictEqual(relinkDecision({ account: { role: 'staff', isActive: true }, oldLogin: 'gone', newEmailConfirmed: true }).code, 'EMAIL_TAKEN');
+  assert.strictEqual(relinkDecision({ account: { role: 'patient', isActive: false }, oldLogin: 'gone', newEmailConfirmed: true }).code, 'ACCOUNT_REPLACED');
+});
