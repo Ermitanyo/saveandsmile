@@ -1,4 +1,4 @@
-import { TextInput, Field } from './ui.jsx';
+import { TextInput, MobileInput, Field } from './ui.jsx';
 
 // The clinic's paper patient form, in digital form.
 export const MEDICAL_OPTIONS = [
@@ -76,13 +76,13 @@ export default function PatientInfoForm({ value, onChange, errors = {}, idPrefix
           <TextInput id={id('officeTelephone')} label="Office telephone" type="tel" value={value.officeTelephone} onChange={set('officeTelephone')} error={err('officeTelephone')} />
           <TextInput id={id('responsiblePerson')} label="Person responsible for payment" value={value.responsiblePerson} onChange={set('responsiblePerson')} error={err('responsiblePerson')} />
           <TextInput id={id('emergencyContactName')} label="In case of emergency, contact" value={value.emergencyContactName} onChange={set('emergencyContactName')} error={err('emergencyContactName')} required={req('emergencyContactName')} />
-          <TextInput id={id('emergencyContactPhone')} label="Emergency contact number" type="tel" value={value.emergencyContactPhone} onChange={set('emergencyContactPhone')} error={err('emergencyContactPhone')} required={req('emergencyContactPhone')} />
+          <MobileInput id={id('emergencyContactPhone')} label="Emergency contact mobile number" value={value.emergencyContactPhone} onChange={set('emergencyContactPhone')} error={err('emergencyContactPhone')} required={req('emergencyContactPhone')} />
         </div>
       </fieldset>
 
       <fieldset>
-        <legend>Medical history</legend>
-        <p className="muted small">Tick anything that applies{required ? ', or "None of these"' : ''}. This helps the dentist prepare for the visit.</p>
+        <legend>Medical history{required && <span className="req-mark" aria-hidden="true"> *</span>}</legend>
+        <p className="muted small">Tick anything that applies{required ? ', or "None of these"' : ''}. This helps the dentist prepare for the visit.{required && <strong> Required before booking.</strong>}</p>
         {err('medicalHistory') && <p className="field-error" role="alert">Tick the conditions that apply, or &quot;None of these&quot;.</p>}
         <div className="checks" role="group" aria-label="Medical history">
           {MEDICAL_OPTIONS.map(([key, label]) => (

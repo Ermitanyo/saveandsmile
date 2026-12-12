@@ -8,30 +8,31 @@ const { sendEmail } = require('./emailService');
 const dateText = (d) => new Date(d).toLocaleDateString('en-US', { timeZone: config.clinic.timeZone, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 const timeText = (d) => new Date(d).toLocaleTimeString('en-US', { timeZone: config.clinic.timeZone, hour: 'numeric', minute: '2-digit' });
 
-const fmtWhen = (startAt) => {
-  const d = new Date(startAt);
-  return `${manilaDate(d)} at ${manilaTime(d)}`;
-};
+// "Wed, Dec 16, 2026 at 11:00 AM" (Philippine time).
+const fmtWhen = (startAt) => `${dateText(startAt)} at ${timeText(startAt)}`;
 
+// In-app messages, written to the person reading them ("you", "your"). A guardian reads the
+// patient's name: "your appointment for Mia".
 function messageFor(status, appointment, serviceName, extra = {}) {
-  const who = extra.patientName ? ` for ${extra.patientName}` : '';
-  const what = `${serviceName}${who} on ${fmtWhen(appointment.startAt)}`;
-  const reason = extra.reason ? `: ${extra.reason}` : '.';
+  const forWhom = extra.patientName ? ` for ${extra.patientName}` : '';
+  const appt = `your ${serviceName} appointment${forWhom}`;
+  const when = fmtWhen(appointment.startAt);
+  const reason = extra.reason ? ` Reason: ${extra.reason}${/[.!?]$/.test(extra.reason) ? '' : '.'}` : '';
   switch (status) {
     case 'pending': return extra.awaitingPayment
-      ? `Your booking${who} (${serviceName}, ${fmtWhen(appointment.startAt)}) is on hold. Pay the deposit to confirm it.`
-      : `Your appointment request for ${what} was received. The clinic will confirm it soon.`;
-    case 'confirmed': return `The appointment for ${what} is confirmed.`;
-    case 'rescheduled': return `The appointment was moved: ${what}.`;
-    case 'completed': return `The appointment for ${what} was completed. Thank you for visiting Save & Smile!`;
-    case 'no_show': return `The appointment for ${what} was marked as a no-show.`;
-    case 'expired': return `The unpaid booking for ${what} expired and the time was released.`;
-    case 'paid': return `We received the deposit for ${what}.`;
-    case 'reminder': return `Reminder: ${what}. Show your check-in QR code at the front desk.`;
+      ? `You booked ${serviceName}${forWhom} on ${when}. Pay the deposit to confirm it; the time is held for you until then.`
+      : `You requested ${serviceName}${forWhom} on ${when}. The clinic will confirm it soon.`;
+    case 'confirmed': return `Your ${serviceName} appointment${forWhom} on ${when} is confirmed. See you then!`;
+    case 'rescheduled': return `Your ${serviceName} appointment${forWhom} has been moved to ${when}.`;
+    case 'completed': return `You completed ${appt} on ${when}. Thank you for visiting Save & Smile!`;
+    case 'no_show': return `You missed ${appt} on ${when}. Please contact the clinic if this is a mistake.`;
+    case 'expired': return `Your booking for ${serviceName}${forWhom} on ${when} has expired because the deposit was not paid. You can book again anytime.`;
+    case 'paid': return `You have paid the deposit for ${serviceName}${forWhom} on ${when}. Thank you!`;
+    case 'reminder': return `Reminder: you have ${serviceName}${forWhom} on ${when}. Show your check-in QR code at the front desk.`;
     case 'cancelled': return extra.declined
-      ? `The appointment request for ${what} could not be accepted${reason}`
-      : `The appointment for ${what} was cancelled${reason}${extra.refund ? ' Your deposit will be refunded.' : ''}`;
-    default: return `The appointment for ${what} was updated.`;
+      ? `Sorry, the clinic could not accept your request for ${serviceName}${forWhom} on ${when}.${reason}`
+      : `Your ${serviceName} appointment${forWhom} on ${when} has been cancelled.${reason}${extra.refund ? ' Your deposit will be refunded.' : ''}`;
+    default: return `Your ${serviceName} appointment${forWhom} on ${when} has been updated.`;
   }
 }
 

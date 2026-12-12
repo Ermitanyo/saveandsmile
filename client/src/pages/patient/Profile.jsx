@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { api } from '../../services/api.js';
 import { useAuth } from '../../hooks/AuthContext.jsx';
-import { Alert, Spinner, TextInput } from '../../components/ui.jsx';
+import { Alert, Spinner, TextInput, MobileInput } from '../../components/ui.jsx';
 import PatientInfoForm, { formToProfile, profileToForm } from '../../components/PatientInfoForm.jsx';
 
 export default function Profile() {
@@ -45,15 +45,15 @@ export default function Profile() {
 
   return (
     <main className="container page">
-      <div className="page-header"><div><h1>My profile</h1><p>Your information helps the clinic prepare for your visit. Fields with * are needed before you can book online.</p></div></div>
+      <div className="page-header"><div><h1>My profile</h1><p>Your information helps the clinic prepare for your visit. Fields marked <span className="req-mark">*</span> are required before you can book an appointment.</p></div></div>
       {location.state && location.state.welcome && <Alert type="success">Welcome! Your account is ready. Please fill in the patient information form below; it is needed before you <Link to="/book">book an appointment</Link>.</Alert>}
       <form onSubmit={submit} noValidate>
         <fieldset>
           <legend>Account</legend>
           <div className="form-grid">
             <TextInput id="acc-name" label="Full name" value={account.name} onChange={(v) => setAccount({ ...account, name: v })} error={errors.name} required />
-            <TextInput id="acc-phone" label="Mobile number" type="tel" value={account.phone} onChange={(v) => setAccount({ ...account, phone: v })} error={errors.phone} required />
-            <TextInput id="acc-email" label="Email (cannot be changed)" value={user.email} onChange={() => {}} readOnly />
+            <MobileInput id="acc-phone" label="Mobile number" value={account.phone} onChange={(v) => setAccount({ ...account, phone: v })} error={errors.phone} required />
+            <TextInput id="acc-email" label="Email" value={user.email} onChange={() => {}} disabled hint="Your sign-in email cannot be changed here." />
           </div>
         </fieldset>
         <PatientInfoForm value={profile} onChange={setProfile} errors={errors} idPrefix="me" required />

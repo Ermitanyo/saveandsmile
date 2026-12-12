@@ -2,7 +2,8 @@ const AppError = require('./AppError');
 const { isValidDateStr, isValidTimeStr } = require('./time');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHONE_RE = /^[0-9+()\-\s]{7,20}$/;
+// Philippine mobile numbers only: 11 digits starting with 09 (spaces and dashes are removed first).
+const MOBILE_RE = /^09\d{9}$/;
 
 // Collects every problem in a request body, then throws one 400 error.
 class Validator {
@@ -55,8 +56,8 @@ class Validator {
       else this.data[field] = null;
       return this;
     }
-    const v = typeof raw === 'string' ? raw.trim() : '';
-    if (!PHONE_RE.test(v)) this.fail(field, 'Enter a valid phone number');
+    const v = typeof raw === 'string' ? raw.replace(/[\s\-().]/g, '') : '';
+    if (!MOBILE_RE.test(v)) this.fail(field, 'Enter an 11-digit mobile number starting with 09 (e.g. 09171234567)');
     else this.data[field] = v;
     return this;
   }

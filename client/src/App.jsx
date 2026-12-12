@@ -1,8 +1,10 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { emailLinkType } from './lib/supabase.js';
 import Navbar from './components/Navbar.jsx';
 import Sidebar, { adminHome } from './components/Sidebar.jsx';
 import { useAuth } from './hooks/AuthContext.jsx';
-import ProtectedRoute from './components/ProtectedRoute.jsx';
+import ProtectedRoute, { homeFor } from './components/ProtectedRoute.jsx';
 import Home from './pages/Home.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
@@ -43,6 +45,16 @@ function AdminHome() {
 
 export default function App() {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const handledLink = useRef(false);
+  // Opened from the "confirm your email" link (wherever Supabase sent it): once signed in, go to
+  // My appointments (patients) or the clinic home, instead of staying on the public home page.
+  useEffect(() => {
+    if (handledLink.current || !user || emailLinkType !== 'signup') return;
+    handledLink.current = true;
+    if (location.pathname !== '/auth/callback') navigate(homeFor(user), { replace: true, state: { welcome: true } });
+  }, [user, location.pathname, navigate]);
   // Signed in: sidebar on the left, page on the right. Visitors: top bar above the page.
   return (
     <div className={user ? 'app-shell' : undefined}>

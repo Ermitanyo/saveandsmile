@@ -83,7 +83,7 @@ async function cleanDatabase() {
     await User.destroy({ where: { id: dropIds }, transaction });
 
     // Fresh start for the kept people: no booking override, guardian link not verified yet.
-    await PatientRecord.update({ onlineBookingOverride: false }, { where: {}, transaction });
+    await PatientRecord.update({ onlineBookingOverride: false, identityVerifiedAt: null, identityVerifiedById: null }, { where: {}, transaction });
     await Guardianship.update({ verifiedAt: null, verifiedById: null }, { where: {}, transaction });
 
     console.log(`  - accounts deleted: ${dropIds.length}, patient records deleted: ${dropRecordIds.length}`);
@@ -123,6 +123,11 @@ async function seedSamples() {
   const liza = await walkInPatient('Liza Mendoza', { phone: '09170000022', birthDate: '1996-05-18', sex: 'female' }, staff);
   const carlo = await walkInPatient('Carlo Bautista', { phone: '09170000023', birthDate: '2001-01-27', sex: 'male' }, staff);
   const grace = await walkInPatient('Grace Lim', { phone: '09170000024', birthDate: '1983-08-09', sex: 'female' }, staff);
+
+  // ID check: people the front desk has already seen are verified. Ana and her daughter Mia signed up
+  // online and have not visited yet, so they stay "Pending verification" (demo: check Ana in today).
+  await PatientRecord.update({ identityVerifiedAt: new Date(), identityVerifiedById: staff.id },
+    { where: { id: [juan.id, maria.id, pedro.id, liza.id, carlo.id, grace.id] } });
 
   const svc = {};
   for (const s of await Service.findAll()) svc[s.name] = s;
@@ -199,6 +204,10 @@ async function seedSamples() {
   await book({ patient: maria, doctor: todayDoc, service: S.braces, date: today, time: HHMM(slot + 60), status: 'confirmed', source: 'phone' });
   await book({ patient: liza, doctor: todayDoc, service: S.consult, date: today, time: HHMM(slot + 90), status: 'pending', source: 'walk_in',
     notes: 'Walk-in, waiting for the doctor to approve' });
+  // Ana (online, ID not checked yet) has a paid visit later today: sign in as Ana, show her QR code,
+  // scan it on Scan check-in (checks her in), then press "ID checked".
+  const anaToday = await book({ patient: ana, doctor: todayDoc, service: S.consult, date: today, time: HHMM(slot + 120), status: 'confirmed', bookedBy: anaUser,
+    notes: 'Sensitive tooth', payment: { method: 'online', status: 'paid', paidAt: ago(60 * 20), providerPaymentId: 'demo-paid-5' } });
   await WaitlistEntry.create({ patientRecordId: pedro.id, serviceId: S.consult.id, doctorId: todayDoc.id, date: today,
     note: 'Wants to be seen today if a slot opens', addedById: staff.id });
 
@@ -226,11 +235,12 @@ async function seedSamples() {
 
   // ---- In-app notifications for the demo patients ----
   await Notification.bulkCreate([
-    { userId: juanUser.id, appointmentId: juanNext.id, message: 'Your deposit was received. Your appointment is confirmed.' },
-    { userId: anaUser.id, appointmentId: miaNext.id, message: 'Mia Reyes\'s appointment is confirmed. Please bring your ID and her birth certificate.' },
+    { userId: juanUser.id, appointmentId: juanNext.id, message: 'You have paid the deposit for your Tooth Filling (Pasta) appointment. Your appointment is confirmed. See you then!' },
+    { userId: anaUser.id, appointmentId: anaToday.id, message: 'Your Dental Consultation appointment today is confirmed. Bring a valid ID: it is your first visit.' },
+    { userId: anaUser.id, appointmentId: miaNext.id, message: 'Your Dental Consultation appointment for Mia Reyes is confirmed. Please bring your ID and her birth certificate.' },
   ]);
 
-  console.log(`  - sample data added: ${await Appointment.count()} appointments, ${await Payment.count()} payments, 1 wait-list entry, 2 leave entries`);
+  console.log(`  - sample data added: ${await Appointment.count()} appointments, ${await Payment.count()} payments, 1 wait-list entry, 2 leave entries, 3 notifications`);
 }
 
 async function main() {

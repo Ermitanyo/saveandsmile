@@ -91,3 +91,11 @@ test('the downloadable template is itself a valid import file', () => {
   assert.strictEqual(plan.rows[0].action, 'new');
   assert.strictEqual(plan.rows[0].birthDate, '1985-03-25');
 });
+
+test('import: mobile numbers become 09XXXXXXXXX; landlines are dropped', () => {
+  const { toMobile } = require('../services/importRules');
+  assert.strictEqual(toMobile('+63 945 278 4568'), '09452784568');
+  assert.strictEqual(toMobile('0917-123-4567'), '09171234567');
+  assert.strictEqual(toMobile('9171234567'), '09171234567');
+  assert.strictEqual(toMobile('(034) 433-1234'), null);
+});

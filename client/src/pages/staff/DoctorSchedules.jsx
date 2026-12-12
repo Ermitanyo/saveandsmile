@@ -76,7 +76,7 @@ export default function DoctorSchedules() {
       </div>
 
       <section className="card">
-        <div className="card-title"><h2>Waiting for your approval{pending.data && pending.data.length ? ` (${pending.data.length})` : ''}</h2></div>
+        <div className="card-title"><h2>Waiting for your approval{pending.data && pending.data.length > 0 && <span className="badge-dot" aria-label={`${pending.data.length} waiting`}>{pending.data.length}</span>}</h2></div>
         {pending.loading && !pending.data && <Spinner />}
         <Alert>{pending.error && pending.error.message}</Alert>
         {pending.data && <LeaveList items={pending.data} showDoctor canReview onChanged={() => reload()} notify={notify} empty="No requests waiting." />}

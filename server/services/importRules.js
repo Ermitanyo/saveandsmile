@@ -206,10 +206,25 @@ function normalizeRow(cells, columns, today) {
     });
   if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) { warnings.push(`Email "${data.email}" is not valid, left empty`); delete data.email; }
   if (data.email) data.email = data.email.toLowerCase();
+  // Mobile numbers are stored as 09XXXXXXXXX (+63 917..., 63917... and 917... are converted).
   ['phone', 'guardianPhone', 'emergencyContactPhone'].forEach((field) => {
-    if (data[field] && data[field].replace(/\D/g, '').length < 7) warnings.push(`${field} "${data[field]}" looks too short`);
+    if (!data[field]) return;
+    const mobile = toMobile(data[field]);
+    if (mobile) data[field] = mobile;
+    else { warnings.push(`${PHONE_LABELS[field]} "${data[field]}" is not an 11-digit mobile number (09...), left empty`); delete data[field]; }
   });
   return { data, errors, warnings };
+}
+
+const PHONE_LABELS = { phone: 'Mobile', guardianPhone: 'Guardian mobile', emergencyContactPhone: 'Emergency contact number' };
+
+/** "+63 917 123 4567", "0917-123-4567", "9171234567" -> "09171234567"; anything else -> null. */
+function toMobile(raw) {
+  const d = String(raw).replace(/\D/g, '');
+  if (/^09\d{9}$/.test(d)) return d;
+  if (/^639\d{9}$/.test(d)) return `0${d.slice(2)}`;
+  if (/^9\d{9}$/.test(d)) return `0${d}`;
+  return null;
 }
 
 const sameLegacy = (a, b) => Boolean(a && b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase());
@@ -288,5 +303,6 @@ function templateCsv() {
 }
 
 module.exports = {
+  toMobile,
   MAX_ROWS, parseCsv, mapHeaders, parseBirthDate, parseSex, tidyName, normalizeRow, planImport, fillChanges, templateCsv,
 };

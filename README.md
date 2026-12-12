@@ -79,9 +79,14 @@ Open **http://localhost:5173**.
 
 | Role | Email | Password |
 |---|---|---|
-| Admin (dentist/owner) | `admin@saveandsmile.test` | `Admin12345` |
-| Staff | `staff@saveandsmile.test` | `Staff12345` |
-| Patient | `patient@saveandsmile.test` | `Patient12345` |
+| Lead doctor (owner, Administration) | `doctor@saveandsmile.test` | `Doctor12345` |
+| Associate doctor | `associate@saveandsmile.test` | `Doctor12345` |
+| Front desk | `staff@saveandsmile.test` | `Staff12345` |
+| Assistant | `staff2@saveandsmile.test` | `Staff12345` |
+| Patient (Juan Dela Cruz) | `patient@saveandsmile.test` | `Patient12345` |
+| Parent (Ana Reyes, mother of Mia) | `guardian@saveandsmile.test` | `Guardian12345` |
+
+For a presentation, see [docs/demo/DEMO_SCRIPT.md](docs/demo/DEMO_SCRIPT.md).
 
 All names and data are fictional.
 

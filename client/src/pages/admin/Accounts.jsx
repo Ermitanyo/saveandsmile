@@ -4,7 +4,7 @@ import { api } from '../../services/api.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useToast } from '../../hooks/useToast.js';
 import { useAuth } from '../../hooks/AuthContext.jsx';
-import { Alert, ConfirmDialog, Field, Modal, Spinner, TextInput, Toast } from '../../components/ui.jsx';
+import { Alert, ConfirmDialog, Field, Modal, Spinner, TextInput, MobileInput, Toast } from '../../components/ui.jsx';
 
 function AddAccountModal({ onClose, onSaved }) {
   const [form, setForm] = useState({ role: 'staff', name: '', email: '', phone: '', password: '', displayName: '', licenseNo: '' });
@@ -48,7 +48,7 @@ function AddAccountModal({ onClose, onSaved }) {
           </>
         )}
         <TextInput id="ac-email" label="Email" type="email" value={form.email} onChange={set('email')} error={errors.email} required />
-        <TextInput id="ac-phone" label="Mobile number (optional)" type="tel" value={form.phone} onChange={set('phone')} error={errors.phone} />
+        <MobileInput id="ac-phone" label="Mobile number (optional)" value={form.phone} onChange={set('phone')} error={errors.phone} />
         <TextInput id="ac-pass" label="Temporary password" type="password" autoComplete="new-password" value={form.password} onChange={set('password')}
           error={errors.password} hint="At least 8 characters with a letter and a number. Share it privately." required />
         <Alert>{message}</Alert>

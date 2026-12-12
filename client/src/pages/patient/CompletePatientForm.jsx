@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/AuthContext.jsx';
 import { api } from '../../services/api.js';
 import { checkPatientForm } from '../../lib/patientForm.js';
-import { Alert, Field, TextInput } from '../../components/ui.jsx';
+import { Alert, Field, TextInput, MobileInput } from '../../components/ui.jsx';
 
 // Shown once, when a patient's account has no patient form yet (for example, the sign-up form was
 // incomplete). Nothing else in the app opens until it is done.
@@ -53,7 +53,7 @@ export default function CompletePatientForm() {
                 <option value="other">Other</option>
               </select>
             </Field>
-            <TextInput id="phone" label="Mobile number" type="tel" autoComplete="tel" value={form.phone} error={errors.phone} onChange={set('phone')} required />
+            <MobileInput id="phone" label="Mobile number" value={form.phone} error={errors.phone} onChange={set('phone')} required />
           </div>
           <div className="field">
             <label className="check">

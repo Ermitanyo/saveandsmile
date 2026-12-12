@@ -1,4 +1,4 @@
-import { Field, TextInput } from './ui.jsx';
+import { Field, TextInput, MobileInput } from './ui.jsx';
 import { ageFrom } from '../lib/format.js';
 
 export const emptyIdentity = {
@@ -40,7 +40,7 @@ export default function PatientIdentityFields({ value, onChange, errors = {}, id
             <option value="other">Other</option>
           </select>
         </Field>
-        <TextInput id={id('phone')} label="Mobile number" type="tel" value={value.phone} onChange={set('phone')} error={errors.phone} />
+        <MobileInput id={id('phone')} label="Mobile number" value={value.phone} onChange={set('phone')} error={errors.phone} />
         <TextInput id={id('email')} label="Email (optional)" type="email" value={value.email} onChange={set('email')} error={errors.email} />
       </div>
       {minor && (
@@ -49,7 +49,7 @@ export default function PatientIdentityFields({ value, onChange, errors = {}, id
           <div className="form-grid">
             <TextInput id={id('guardianName')} label="Parent / guardian name" value={value.guardianName} onChange={set('guardianName')} error={errors.guardianName} />
             <TextInput id={id('guardianRelationship')} label="Relationship" value={value.guardianRelationship} onChange={set('guardianRelationship')} error={errors.guardianRelationship} hint="e.g. Mother, Father, Legal guardian" />
-            <TextInput id={id('guardianPhone')} label="Guardian mobile number" type="tel" value={value.guardianPhone} onChange={set('guardianPhone')} error={errors.guardianPhone} />
+            <MobileInput id={id('guardianPhone')} label="Guardian mobile number" value={value.guardianPhone} onChange={set('guardianPhone')} error={errors.guardianPhone} />
           </div>
         </>
       )}

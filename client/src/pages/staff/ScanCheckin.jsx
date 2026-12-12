@@ -4,8 +4,9 @@ import { api } from '../../services/api.js';
 import AppointmentRow from '../../components/AppointmentRow.jsx';
 import { Alert, Spinner, Toast } from '../../components/ui.jsx';
 
-// Front desk: scan the patient's check-in QR with this device's camera (works on a phone), see the
-// appointment, then press "Check in". Pressing "Check in" in Appointments still works the same way.
+// Front desk: scan the patient's check-in QR with this device's camera (works on a phone). A visit for
+// today is checked in at once. Only when a person must confirm something first (a minor's parent is
+// here, or a guardian the clinic has not verified) does it wait for the "Check in" button.
 // Browsers only allow the camera on https pages (or http://localhost on the same computer).
 export default function ScanCheckin() {
   const videoRef = useRef(null);
@@ -18,12 +19,22 @@ export default function ScanCheckin() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
+  const [autoDone, setAutoDone] = useState(false);
 
   const lookup = useCallback(async (code) => {
     setBusy(true);
     setError('');
     try {
-      const res = await api.post('/appointments/check-in', { code });
+      let res = await api.post('/appointments/check-in', { code });
+      const a = res.data;
+      const canAuto = ['confirmed', 'rescheduled'].includes(a.status) && (a.allowedStatuses || []).includes('arrived')
+        && !a.needsGuardian && !a.needsGuardianVerification;
+      setAutoDone(false);
+      if (canAuto) {
+        await api.patch(`/appointments/${a.id}/status`, { status: 'arrived' });
+        res = await api.post('/appointments/check-in', { code });
+        setAutoDone(true);
+      }
       setFound(res.data);
       setLastCode(code);
     } catch (e) {
@@ -61,12 +72,24 @@ export default function ScanCheckin() {
 
   useEffect(() => () => { scannerRef.current?.destroy(); scannerRef.current = null; }, []);
 
+  const verifyId = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/patients/${found.patient.id}/verify-identity`);
+      notify('ID verified');
+      await lookup(lastCode);
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+
   const notify = (message) => { setToast({ message }); setTimeout(() => setToast(null), 2500); };
 
   return (
     <main className="container page stack">
       <div className="page-header">
-        <div><h1>Scan check-in</h1><p>Scan the QR code on the patient&apos;s phone, then press Check in.</p></div>
+        <div><h1>Scan check-in</h1><p>Scan the QR code on the patient&apos;s phone. Today&apos;s visits are checked in automatically.</p></div>
       </div>
 
       <section className="card stack scan-card">
@@ -92,7 +115,17 @@ export default function ScanCheckin() {
       {found && (
         <section className="card">
           <div className="card-title"><h2>Appointment</h2></div>
-          {found.status === 'arrived' && <Alert type="success">{found.patientName} is checked in.</Alert>}
+          {found.status === 'arrived' && <Alert type="success">{found.patientName} is checked in{autoDone ? ' (from the QR code)' : ''}.</Alert>}
+          {found.status === 'arrived' && found.patientIdentityVerified === false && found.patient && (
+            <div className="verify-box">
+              <strong>Pending verification: ask for a valid ID</strong>
+              <p className="small">{found.patientName}&apos;s record was made online. Check that the ID{found.patientIsMinor ? ' (or birth certificate)' : ''} matches the name and birth date.</p>
+              <button type="button" className="btn small" onClick={verifyId} disabled={busy}>ID checked: verify {found.patientName.split(' ')[0]}</button>
+            </div>
+          )}
+          {['confirmed', 'rescheduled'].includes(found.status) && (found.needsGuardian || found.needsGuardianVerification) && (found.allowedStatuses || []).includes('arrived') && (
+            <Alert type="warn">Not checked in yet: {found.needsGuardianVerification ? "check the guardian's documents" : 'confirm a parent or guardian is here'}, then press Check in.</Alert>
+          )}
           {['confirmed', 'rescheduled'].includes(found.status) && !(found.allowedStatuses || []).includes('arrived') && (
             <Alert type="warn">This appointment is not today, so it cannot be checked in yet.</Alert>
           )}
